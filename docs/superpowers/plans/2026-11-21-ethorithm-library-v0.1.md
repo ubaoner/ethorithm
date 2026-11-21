@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Build the standalone C++17 `ethorithm` library with its core interfaces, RNG, problems, and the four wave-1 algorithms (PSO, GA, ABC, ACO), installable with CMake and tagged `v0.1.0`.
+**Goal:** Build the standalone C++17 `ethorithm` library with its core interfaces, RNG, problems, and the first two algorithms (PSO for continuous problems, ACO for graph problems), installable with CMake and tagged `v0.1.0`.
 
 **Architecture:** A static library `ethorithm::ethorithm` with public headers under `include/ethorithm/`. Algorithms derive from `Optimizer<Problem>`, announce named phases to an optional `Observer`, count objective evaluations, and draw all randomness from a seeded in-house RNG. A registry lets consumers (the future `ethorithm-sim`) list and construct algorithms by id. Nothing in this repo knows about simulation, WebAssembly, ROS or the web.
 
@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-21-ethorithm-design.md` (sections "Library (`ethorithm`)", "Settled after builder review", "Quality bar", "Relation to ethobot").
 
-**Scope:** This is plan 1 of 4. Later plans: (2) `ethorithm-sim` engine (trace, WASM, worker, scenes, controls, timeline); (3) scripts, labels, author mode, video export; (4) site pages, code view, comparison, guided tours, CI/deploy.
+**Scope:** This is plan 1 of 4. Per Fadi (2026-11-21), v0.1.0 ships **PSO and ACO only**; GA (Task 8) and ABC (Task 9) are **deferred** to a follow-up release and must not be implemented in this run. Later plans: (2) `ethorithm-sim` engine (trace, WASM, worker, scenes, controls, timeline); (3) scripts, labels, author mode, video export; (4) site pages, code view, comparison, guided tours, CI/deploy.
 
 ## Global Constraints
 
@@ -31,7 +31,7 @@
 2. **Visitor-placed TSP cities: fewer than 3, or two cities on the same spot:** fewer than 3 throws at problem construction; coincident cities give finite tour lengths and no NaN/inf pheromone. Pinned in Tasks 5 and 10.
 3. **`step()` before `initialize()`:** throws `std::logic_error`, no crash. Pinned in Task 6.
 4. **Re-running with new settings on the same object** (visitor changes a slider and presses run): `initialize` fully resets iteration, evaluations, best and population; same seed on a reused object equals a fresh object. Pinned in Task 6 (base) and Task 11 (every algorithm).
-5. **Every parameter at its schema minimum** (population 2, ant count 1, elitism = population − 1, etc.): 10 steps run without crash, hang or NaN. Pinned in Task 11.
+5. **Every parameter at its schema minimum** (population 2, ant count 1, alpha = beta = 0): 10 steps run without crash, hang or NaN. Pinned in Task 11.
 
 ---
 
@@ -456,7 +456,7 @@ TEST(Pso, ChannelsPresent)        { /* velocity and personal_best, Agent scope, 
 
 ---
 
-### Task 8: Genetic Algorithm (binary-encoded)
+### Task 8: Genetic Algorithm (binary-encoded) — DEFERRED, skip in this run
 
 **Files:**
 - Create: `include/ethorithm/algorithms/ga.hpp`, `src/algorithms/ga.cpp`, `tests/ga_test.cpp`
@@ -502,7 +502,7 @@ TEST(Ga, Deterministic)           { /* same seed → identical chromosomes after
 
 ---
 
-### Task 9: Artificial Bee Colony
+### Task 9: Artificial Bee Colony — DEFERRED, skip in this run
 
 **Files:**
 - Create: `include/ethorithm/algorithms/abc.hpp`, `src/algorithms/abc.cpp`, `tests/abc_test.cpp`
@@ -595,14 +595,14 @@ TEST(Aco, Deterministic)               { /* same seed → same best tour after 2
 - Create: `include/ethorithm/registry.hpp`, `src/registry.cpp`, `tests/conformance_test.cpp`
 
 **Interfaces:**
-- Consumes: all algorithms (Tasks 7–10), `validate_schema` (Task 3).
+- Consumes: `Pso` (Task 7), `Aco` (Task 10), `validate_schema` (Task 3).
 - Produces:
   ```cpp
   enum class ProblemKind { Continuous, Graph };
   enum class Family { Evolutionary, Swarm, Ants };
   struct AlgorithmInfo { std::string id; std::string name; Family family; ProblemKind kind; };
-  std::vector<AlgorithmInfo> algorithms();       // pso(Swarm, Continuous), ga(Evolutionary, Continuous),
-                                                 // abc(Swarm, Continuous), aco(Ants, Graph)
+  std::vector<AlgorithmInfo> algorithms();       // v0.1.0: pso(Swarm, Continuous), aco(Ants, Graph)
+                                                 // GA and ABC are added here when Tasks 8-9 land
   std::unique_ptr<ContinuousOptimizer> make_continuous(std::string_view id);  // unknown or wrong kind throws invalid_argument
   std::unique_ptr<GraphOptimizer> make_graph(std::string_view id);
   ```
@@ -616,7 +616,7 @@ TEST_P(Conformance, AnnouncesOnlyDeclaredPhasesInOrder) {
   // observer over 3 steps: the sequence equals phases() repeated 3 times
 }
 TEST_P(Conformance, MinimumParamsRun) {
-  // Params with every schema entry at its min (GA: population 2, elitism 0; ACO: alpha = beta = 0)
+  // Params with every schema entry at its min (PSO: population 2; ACO: ant_count 1, alpha = beta = 0)
   // 10 steps: no throw; best().fitness finite after step 10; no NaN in population().positions
 }
 TEST_P(Conformance, ReuseEqualsFresh)          { /* initialize seed 3 + 5 steps, then initialize seed 9 + 4 steps
