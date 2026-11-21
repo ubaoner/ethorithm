@@ -1,0 +1,45 @@
+#ifndef ETHORITHM_ALGORITHMS_ACO_HPP
+#define ETHORITHM_ALGORITHMS_ACO_HPP
+
+#include <cstddef>
+#include <string_view>
+#include <vector>
+
+#include "ethorithm/optimizer.hpp"
+
+namespace ethorithm {
+
+// Ant Colony Optimization (Ant System) for tour problems.
+class Aco : public GraphOptimizer {
+ public:
+  std::string_view id() const override { return "aco"; }
+  std::string_view name() const override { return "Ant Colony Optimization"; }
+  ParamSchema schema() const override;
+  std::vector<std::string_view> phases() const override;
+  Population population() const override;
+  Solution best() const override;
+
+ protected:
+  void do_initialize(const ResolvedParams& params) override;
+  void do_step() override;
+
+ private:
+  void require_initialized() const;
+  Tour build_tour(std::size_t start);
+
+  std::size_t ants_ = 0;
+  std::size_t n_ = 0;
+  double alpha_ = 0.0;
+  double beta_ = 0.0;
+  double evaporation_ = 0.0;
+  double deposit_ = 0.0;
+  std::vector<double> pheromone_;   // n * n
+  std::vector<std::size_t> tours_;  // ants * n
+  std::vector<std::size_t> starts_; // ants
+  std::vector<double> lengths_;     // ants
+  Solution best_{{}, 0.0};
+};
+
+}  // namespace ethorithm
+
+#endif  // ETHORITHM_ALGORITHMS_ACO_HPP

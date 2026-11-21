@@ -1,0 +1,40 @@
+#include "ethorithm/registry.hpp"
+
+#include <stdexcept>
+#include <string>
+
+#include "ethorithm/algorithms/aco.hpp"
+#include "ethorithm/algorithms/pso.hpp"
+
+namespace ethorithm {
+
+std::vector<AlgorithmInfo> algorithms() {
+  return {
+      {"pso", "Particle Swarm Optimization", Family::Swarm, ProblemKind::Continuous},
+      {"aco", "Ant Colony Optimization", Family::Ants, ProblemKind::Graph},
+  };
+}
+
+std::unique_ptr<ContinuousOptimizer> make_continuous(std::string_view id) {
+  if (id == "pso") return std::make_unique<Pso>();
+  for (const auto& a : algorithms()) {
+    if (a.id == id) {
+      throw std::invalid_argument("registry: algorithm '" + std::string(id) +
+                                  "' is not a continuous optimizer");
+    }
+  }
+  throw std::invalid_argument("registry: unknown algorithm id '" + std::string(id) + "'");
+}
+
+std::unique_ptr<GraphOptimizer> make_graph(std::string_view id) {
+  if (id == "aco") return std::make_unique<Aco>();
+  for (const auto& a : algorithms()) {
+    if (a.id == id) {
+      throw std::invalid_argument("registry: algorithm '" + std::string(id) +
+                                  "' is not a graph optimizer");
+    }
+  }
+  throw std::invalid_argument("registry: unknown algorithm id '" + std::string(id) + "'");
+}
+
+}  // namespace ethorithm

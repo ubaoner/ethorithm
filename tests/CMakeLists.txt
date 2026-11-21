@@ -1,0 +1,22 @@
+include(FetchContent)
+FetchContent_Declare(googletest
+  URL https://github.com/google/googletest/archive/refs/tags/v1.15.2.tar.gz
+  DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
+set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
+FetchContent_MakeAvailable(googletest)
+
+file(GLOB ETHORITHM_TEST_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/*_test.cpp)
+
+add_executable(ethorithm_tests ${ETHORITHM_TEST_SOURCES})
+target_link_libraries(ethorithm_tests PRIVATE ethorithm::ethorithm GTest::gtest_main)
+target_include_directories(ethorithm_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+  target_compile_options(ethorithm_tests PRIVATE -Wall -Wextra -Wpedantic)
+  if(ETHORITHM_WERROR)
+    target_compile_options(ethorithm_tests PRIVATE -Werror)
+  endif()
+endif()
+
+include(GoogleTest)
+gtest_discover_tests(ethorithm_tests)

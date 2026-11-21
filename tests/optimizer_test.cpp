@@ -1,0 +1,261 @@
+#include <gtest/gtest.h>
+
+#include <cstddef>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "ethorithm/observer.hpp"
+#include "ethorithm/optimizer.hpp"
+#include "ethorithm/params.hpp"
+#include "ethorithm/population.hpp"
+#include "ethorithm/problems/graph_problem.hpp"
+#include "ethorithm/problems/benchmarks.hpp"
+#include "support/random_search.hpp"
+
+using namespace ethorithm;
+using ethorithm::testing::RandomSearch;
+
+namespace {
+
+class RecordingObserver : public Observer {
+ public:
+  void on_phase(std::string_view phase, const OptimizerBase& optimizer) override {
+    phases.emplace_back(phase);
+    // Observers may inspect the optimizer synchronously from inside a phase.
+    sizes.push_back(optimizer.population().size());
+    phase_iterations.push_back(optimizer.iteration());
+  }
+  void on_iteration_end(const OptimizerBase& optimizer) override {
+    ++iteration_ends;
+    end_iterations.push_back(optimizer.iteration());
+  }
+
+  std::vector<std::string> phases;
+  std::vector<std::size_t> sizes;
+  std::vector<std::size_t> phase_iterations;
+  std::vector<std::size_t> end_iterations;
+  std::size_t iteration_ends = 0;
+};
+
+}  // namespace
+
+TEST(Optimizer, StepBeforeInitializeThrows) {
+  RandomSearch rs;
+  EXPECT_THROW(rs.step(), std::logic_error);
+}
+
+TEST(Optimizer, BestBeforeInitializeThrows) {
+  RandomSearch rs;
+  EXPECT_THROW(rs.best(), std::logic_error);
+}
+
+TEST(Optimizer, ProblemBeforeInitializeThrows) {
+  RandomSearch rs;
+  EXPECT_FALSE(rs.initialized());
+  EXPECT_THROW(rs.problem(), std::logic_error);
+}
+
+TEST(Optimizer, CountsIterationsAndEvaluations) {
+  RandomSearch rs;
+  rs.initialize(benchmarks::sphere(), Params().set("samples", 5), 1);
+  EXPECT_TRUE(rs.initialized());
+  for (int i = 0; i < 3; ++i) rs.step();
+  EXPECT_EQ(rs.iteration(), 3u);
+  EXPECT_EQ(rs.evaluations(), 15u);
+}
+
+TEST(Optimizer, ObserverSeesPhasesInOrder) {
+  RandomSearch rs;
+  RecordingObserver obs;
+  rs.set_observer(&obs);
+  rs.initialize(benchmarks::sphere(), Params().set("samples", 4), 2);
+  rs.step();
+  rs.step();
+  const std::vector<std::string> expected{"sample", "update_best", "sample", "update_best"};
+  EXPECT_EQ(obs.phases, expected);
+  EXPECT_EQ(obs.iteration_ends, 2u);
+  EXPECT_EQ(obs.sizes, (std::vector<std::size_t>{4, 4, 4, 4}));
+  // Timing contract: phases of step N+1 see iteration() == N; on_iteration_end
+  // runs after the increment.
+  EXPECT_EQ(obs.phase_iterations, (std::vector<std::size_t>{0, 0, 1, 1}));
+  EXPECT_EQ(obs.end_iterations, (std::vector<std::size_t>{1, 2}));
+}
+
+TEST(Optimizer, ObserverNotCalledFromInitialize) {
+  RandomSearch rs;
+  RecordingObserver obs;
+  rs.set_observer(&obs);
+  rs.initialize(benchmarks::sphere(), Params().set("samples", 4), 2);
+  EXPECT_TRUE(obs.phases.empty());
+  EXPECT_EQ(obs.iteration_ends, 0u);
+}
+
+TEST(Optimizer, DetachedObserverIsNotCalled) {
+  RandomSearch rs;
+  RecordingObserver obs;
+  rs.set_observer(&obs);
+  rs.initialize(benchmarks::sphere(), Params(), 2);
+  rs.step();
+  rs.set_observer(nullptr);
+  rs.step();
+  EXPECT_EQ(obs.phases.size(), 2u);
+  EXPECT_EQ(obs.iteration_ends, 1u);
+}
+
+TEST(Optimizer, NoObserverIsFine) {
+  RandomSearch rs;
+  rs.initialize(benchmarks::sphere(), Params(), 4);
+  EXPECT_NO_THROW(rs.step());
+  EXPECT_EQ(rs.iteration(), 1u);
+  EXPECT_EQ(rs.evaluations(), 10u);  // schema default
+}
+
+TEST(Optimizer, InvalidParamsThrowOnInitialize) {
+  RandomSearch rs;
+  EXPECT_THROW(rs.initialize(benchmarks::sphere(), Params().set("samples", 0), 1),
+               std::invalid_argument);
+  EXPECT_FALSE(rs.initialized());
+}
+
+TEST(Optimizer, FailedReinitializeKeepsPreviousState) {
+  RandomSearch rs;
+  rs.initialize(benchmarks::sphere(3), Params().set("samples", 5), 1);
+  rs.step();
+  rs.step();
+  const double best = rs.best().fitness;
+  EXPECT_THROW(rs.initialize(benchmarks::sphere(2), Params().set("samples", 0), 9),
+               std::invalid_argument);
+  EXPECT_TRUE(rs.initialized());
+  EXPECT_EQ(rs.iteration(), 2u);
+  EXPECT_EQ(rs.evaluations(), 10u);
+  EXPECT_EQ(rs.problem().dimensions(), 3u);
+  EXPECT_EQ(rs.best().fitness, best);
+  EXPECT_NO_THROW(rs.step());
+}
+
+TEST(Optimizer, ReinitializeResetsEverything) {
+  RandomSearch a;
+  a.initialize(benchmarks::sphere(), Params().set("samples", 7), 3);
+  for (int i = 0; i < 5; ++i) a.step();
+  a.initialize(benchmarks::sphere(), Params().set("samples", 5), 9);
+  for (int i = 0; i < 4; ++i) a.step();
+
+  RandomSearch b;
+  b.initialize(benchmarks::sphere(), Params().set("samples", 5), 9);
+  for (int i = 0; i < 4; ++i) b.step();
+
+  EXPECT_EQ(a.iteration(), b.iteration());
+  EXPECT_EQ(a.evaluations(), b.evaluations());
+  EXPECT_EQ(a.best().fitness, b.best().fitness);
+  EXPECT_EQ(a.best().position, b.best().position);
+  EXPECT_EQ(a.population().positions, b.population().positions);
+  EXPECT_EQ(a.population().fitness, b.population().fitness);
+}
+
+namespace {
+
+// Minimal GraphOptimizer to exercise the GraphProblem instantiation.
+class NullTour : public GraphOptimizer {
+ public:
+  std::string_view id() const override { return "null_tour"; }
+  std::string_view name() const override { return "Null Tour"; }
+  ParamSchema schema() const override { return {}; }
+  std::vector<std::string_view> phases() const override { return {"measure"}; }
+  Population population() const override { return Population{}; }
+  Solution best() const override { return Solution{{}, length_}; }
+
+ protected:
+  void do_initialize(const ResolvedParams&) override { length_ = 0.0; }
+  void do_step() override {
+    Tour tour(problem().size());
+    for (std::size_t i = 0; i < tour.size(); ++i) tour[i] = i;
+    length_ = problem().tour_length(tour);
+    count_evaluations();
+    announce("measure");
+  }
+
+ private:
+  double length_ = 0.0;
+};
+
+}  // namespace
+
+TEST(Optimizer, GraphOptimizerWorks) {
+  NullTour nt;
+  EXPECT_THROW(nt.problem(), std::logic_error);
+  nt.initialize(GraphProblem::from_points("square", {{0, 0}, {1, 0}, {1, 1}, {0, 1}}), Params(), 1);
+  EXPECT_EQ(nt.problem().size(), 4u);
+  nt.step();
+  EXPECT_DOUBLE_EQ(nt.best().fitness, 4.0);
+  EXPECT_EQ(nt.evaluations(), 1u);
+}
+
+namespace {
+
+// RandomSearch whose do_initialize throws after partially building state.
+class ThrowingSearch : public RandomSearch {
+ public:
+  bool fail = false;
+
+ protected:
+  void do_initialize(const ResolvedParams& params) override {
+    RandomSearch::do_initialize(params);
+    (void)rng().uniform();        // rng usable during do_initialize
+    (void)problem().dimensions();  // problem usable during do_initialize
+    if (fail) throw std::invalid_argument("samples: incompatible with problem");
+  }
+};
+
+void expect_uninitialized(ThrowingSearch& ts) {
+  EXPECT_FALSE(ts.initialized());
+  EXPECT_THROW(ts.step(), std::logic_error);
+  EXPECT_THROW(ts.best(), std::logic_error);
+  EXPECT_THROW(ts.population(), std::logic_error);
+  EXPECT_THROW(ts.problem(), std::logic_error);
+  EXPECT_EQ(ts.iteration(), 0u);
+  EXPECT_EQ(ts.evaluations(), 0u);
+}
+
+}  // namespace
+
+TEST(Optimizer, ThrowingDoInitializeLeavesUninitialized) {
+  ThrowingSearch fresh;
+  fresh.fail = true;
+  EXPECT_THROW(fresh.initialize(benchmarks::sphere(), Params(), 1), std::invalid_argument);
+  expect_uninitialized(fresh);
+
+  ThrowingSearch used;
+  used.initialize(benchmarks::sphere(), Params().set("samples", 3), 1);
+  used.step();
+  used.step();
+  used.fail = true;
+  EXPECT_THROW(used.initialize(benchmarks::sphere(), Params(), 2), std::invalid_argument);
+  expect_uninitialized(used);
+
+  // Recovers on a later successful initialize.
+  used.fail = false;
+  used.initialize(benchmarks::sphere(), Params().set("samples", 3), 2);
+  EXPECT_NO_THROW(used.step());
+  EXPECT_EQ(used.evaluations(), 3u);
+}
+
+TEST(Population, ChannelLookup) {
+  Population pop;
+  pop.dimensions = 1;
+  pop.fitness = {1.0, 2.0};
+  pop.positions = {0.0, 1.0};
+  pop.roles = {0, 0};
+  pop.role_names = {"agent"};
+  pop.channels.push_back(Channel{"x", ChannelScope::Agent, 1, {3.0, 4.0}});
+  pop.channels.push_back(Channel{"g", ChannelScope::Global, 2, {5.0, 6.0}});
+  EXPECT_EQ(pop.size(), 2u);
+  const Channel* x = pop.channel("x");
+  ASSERT_NE(x, nullptr);
+  EXPECT_EQ(x->data, (std::vector<double>{3.0, 4.0}));
+  const Channel* g = pop.channel("g");
+  ASSERT_NE(g, nullptr);
+  EXPECT_EQ(g->scope, ChannelScope::Global);
+  EXPECT_EQ(pop.channel("missing"), nullptr);
+}

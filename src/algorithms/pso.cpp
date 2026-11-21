@@ -1,0 +1,147 @@
+#include "ethorithm/algorithms/pso.hpp"
+
+#include <limits>
+#include <stdexcept>
+
+namespace ethorithm {
+
+ParamSchema Pso::schema() const {
+  return {
+      {"population_size", ParamType::Integer, 2, 1000, 30, "Number of particles in the swarm."},
+      {"inertia", ParamType::Real, 0.0, 1.2, 0.7,
+       "How much of its previous velocity each particle keeps."},
+      {"cognitive", ParamType::Real, 0.0, 4.0, 1.5,
+       "How strongly each particle is pulled toward its own best position."},
+      {"social", ParamType::Real, 0.0, 4.0, 1.5,
+       "How strongly each particle is pulled toward the swarm's best position."},
+      {"max_velocity_fraction", ParamType::Real, 0.01, 1.0, 0.2,
+       "Speed limit per dimension as a fraction of that dimension's range."},
+  };
+}
+
+std::vector<std::string_view> Pso::phases() const {
+  return {"velocity_update", "position_update", "evaluate", "update_bests"};
+}
+
+void Pso::require_initialized() const {
+  if (!initialized()) throw std::logic_error("Pso: not initialized");
+}
+
+Population Pso::population() const {
+  require_initialized();
+  Population pop;
+  pop.dimensions = dims_;
+  pop.positions = positions_;
+  pop.fitness = fitness_;
+  pop.roles.assign(count_, 0);
+  pop.role_names = {"particle"};
+  pop.channels.push_back({"velocity", ChannelScope::Agent, dims_, velocities_});
+  pop.channels.push_back({"personal_best", ChannelScope::Agent, dims_, personal_best_});
+  return pop;
+}
+
+Solution Pso::best() const {
+  require_initialized();
+  return global_best_;
+}
+
+void Pso::do_initialize(const ResolvedParams& params) {
+  const auto& p = problem();
+  count_ = params.integer("population_size");
+  inertia_ = params.real("inertia");
+  cognitive_ = params.real("cognitive");
+  social_ = params.real("social");
+  const double vfrac = params.real("max_velocity_fraction");
+  dims_ = p.dimensions();
+
+  max_velocity_.assign(dims_, 0.0);
+  for (std::size_t d = 0; d < dims_; ++d) {
+    max_velocity_[d] = vfrac * (p.upper()[d] - p.lower()[d]);
+  }
+
+  positions_.assign(count_ * dims_, 0.0);
+  velocities_.assign(count_ * dims_, 0.0);
+  fitness_.assign(count_, 0.0);
+  for (std::size_t i = 0; i < count_; ++i) {
+    for (std::size_t d = 0; d < dims_; ++d) {
+      const double range = p.upper()[d] - p.lower()[d];
+      positions_[i * dims_ + d] = rng().uniform(p.lower()[d], p.upper()[d]);
+      velocities_[i * dims_ + d] = rng().uniform(-0.1 * range, 0.1 * range);
+    }
+  }
+
+  global_best_ = Solution{std::vector<double>(dims_, 0.0), std::numeric_limits<double>::infinity()};
+  std::vector<double> x(dims_);
+  for (std::size_t i = 0; i < count_; ++i) {
+    for (std::size_t d = 0; d < dims_; ++d) x[d] = positions_[i * dims_ + d];
+    fitness_[i] = p.evaluate(x);
+    if (fitness_[i] < global_best_.fitness) {
+      global_best_.fitness = fitness_[i];
+      global_best_.position = x;
+    }
+  }
+  count_evaluations(count_);
+  personal_best_ = positions_;
+  personal_best_fitness_ = fitness_;
+}
+
+void Pso::do_step() {
+  const auto& p = problem();
+
+  announce("velocity_update");
+  for (std::size_t i = 0; i < count_; ++i) {
+    for (std::size_t d = 0; d < dims_; ++d) {
+      const std::size_t k = i * dims_ + d;
+      const double r1 = rng().uniform();
+      const double r2 = rng().uniform();
+      double v = inertia_ * velocities_[k] +
+                 cognitive_ * r1 * (personal_best_[k] - positions_[k]) +
+                 social_ * r2 * (global_best_.position[d] - positions_[k]);
+      if (v > max_velocity_[d]) v = max_velocity_[d];
+      if (v < -max_velocity_[d]) v = -max_velocity_[d];
+      velocities_[k] = v;
+    }
+  }
+
+  announce("position_update");
+  for (std::size_t i = 0; i < count_; ++i) {
+    for (std::size_t d = 0; d < dims_; ++d) {
+      const std::size_t k = i * dims_ + d;
+      double x = positions_[k] + velocities_[k];
+      if (x < p.lower()[d]) {
+        x = p.lower()[d];
+        velocities_[k] = 0.0;
+      } else if (x > p.upper()[d]) {
+        x = p.upper()[d];
+        velocities_[k] = 0.0;
+      }
+      positions_[k] = x;
+    }
+  }
+
+  announce("evaluate");
+  std::vector<double> x(dims_);
+  for (std::size_t i = 0; i < count_; ++i) {
+    for (std::size_t d = 0; d < dims_; ++d) x[d] = positions_[i * dims_ + d];
+    fitness_[i] = p.evaluate(x);
+  }
+  count_evaluations(count_);
+
+  announce("update_bests");
+  for (std::size_t i = 0; i < count_; ++i) {
+    if (fitness_[i] < personal_best_fitness_[i]) {
+      personal_best_fitness_[i] = fitness_[i];
+      for (std::size_t d = 0; d < dims_; ++d) {
+        personal_best_[i * dims_ + d] = positions_[i * dims_ + d];
+      }
+    }
+    if (fitness_[i] < global_best_.fitness) {
+      global_best_.fitness = fitness_[i];
+      global_best_.position.assign(
+          positions_.begin() + static_cast<std::ptrdiff_t>(i * dims_),
+          positions_.begin() + static_cast<std::ptrdiff_t>((i + 1) * dims_));
+    }
+  }
+}
+
+}  // namespace ethorithm

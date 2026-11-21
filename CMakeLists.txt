@@ -1,0 +1,89 @@
+cmake_minimum_required(VERSION 3.21)
+project(ethorithm VERSION 0.1.0 LANGUAGES CXX)
+
+option(ETHORITHM_BUILD_TESTS "Build ethorithm unit tests" ${PROJECT_IS_TOP_LEVEL})
+option(ETHORITHM_WERROR "Treat compiler warnings as errors" OFF)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+configure_file(
+  include/ethorithm/version.hpp.in
+  ${CMAKE_CURRENT_BINARY_DIR}/include/ethorithm/version.hpp
+  @ONLY)
+
+# Sources are listed explicitly; each task appends its own .cpp files.
+add_library(ethorithm
+  src/version.cpp
+  src/rng.cpp
+  src/params.cpp
+  src/problems/continuous_problem.cpp
+  src/problems/benchmarks.cpp
+  src/problems/graph_problem.cpp
+  src/problems/tsp.cpp
+  src/optimizer.cpp
+  src/algorithms/pso.cpp
+  src/algorithms/aco.cpp
+  src/registry.cpp
+)
+add_library(ethorithm::ethorithm ALIAS ethorithm)
+
+target_include_directories(ethorithm PUBLIC
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/include>
+  $<INSTALL_INTERFACE:include>)
+
+target_compile_features(ethorithm PUBLIC cxx_std_17)
+# Static builds must be linkable into consumers' SHARED libraries.
+set_target_properties(ethorithm PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+# Emscripten aborts on throw by default; validation errors must be catchable.
+if(EMSCRIPTEN)
+  target_compile_options(ethorithm PUBLIC -fexceptions)
+  target_link_options(ethorithm PUBLIC -fexceptions)
+endif()
+
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+  target_compile_options(ethorithm PRIVATE -Wall -Wextra -Wpedantic)
+  if(ETHORITHM_WERROR)
+    target_compile_options(ethorithm PRIVATE -Werror)
+  endif()
+endif()
+
+if(PROJECT_IS_TOP_LEVEL)
+  include(GNUInstallDirs)
+  include(CMakePackageConfigHelpers)
+
+  install(TARGETS ethorithm EXPORT ethorithmTargets
+    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+    INCLUDES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+  install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
+    FILES_MATCHING PATTERN "*.hpp")
+  # version.hpp is generated into the build tree.
+  install(FILES ${CMAKE_CURRENT_BINARY_DIR}/include/ethorithm/version.hpp
+    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/ethorithm)
+  install(EXPORT ethorithmTargets
+    NAMESPACE ethorithm::
+    DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/ethorithm)
+
+  configure_package_config_file(
+    cmake/ethorithmConfig.cmake.in
+    ${CMAKE_CURRENT_BINARY_DIR}/ethorithmConfig.cmake
+    INSTALL_DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/ethorithm)
+  write_basic_package_version_file(
+    ${CMAKE_CURRENT_BINARY_DIR}/ethorithmConfigVersion.cmake
+    VERSION ${PROJECT_VERSION}
+    COMPATIBILITY SameMinorVersion)
+  install(FILES
+    ${CMAKE_CURRENT_BINARY_DIR}/ethorithmConfig.cmake
+    ${CMAKE_CURRENT_BINARY_DIR}/ethorithmConfigVersion.cmake
+    DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/ethorithm)
+endif()
+
+if(ETHORITHM_BUILD_TESTS)
+  enable_testing()
+  add_subdirectory(tests)
+endif()

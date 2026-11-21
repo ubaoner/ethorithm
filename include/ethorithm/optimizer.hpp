@@ -1,0 +1,104 @@
+#ifndef ETHORITHM_OPTIMIZER_HPP
+#define ETHORITHM_OPTIMIZER_HPP
+
+#include <cstddef>
+#include <optional>
+#include <stdexcept>
+#include <string_view>
+#include <vector>
+
+#include "ethorithm/observer.hpp"
+#include "ethorithm/params.hpp"
+#include "ethorithm/population.hpp"
+#include "ethorithm/problems/continuous_problem.hpp"
+#include "ethorithm/problems/graph_problem.hpp"
+#include "ethorithm/rng.hpp"
+
+namespace ethorithm {
+
+// Problem-agnostic optimizer interface.
+class OptimizerBase {
+ public:
+  virtual ~OptimizerBase() = default;
+
+  virtual std::string_view id() const = 0;
+  virtual std::string_view name() const = 0;
+  virtual ParamSchema schema() const = 0;
+  virtual std::vector<std::string_view> phases() const = 0;  // in execution order
+  virtual Population population() const = 0;                 // throws logic_error before initialize
+  virtual Solution best() const = 0;                         // throws logic_error before initialize
+
+  // Throws std::logic_error if not initialized. Runs one iteration, then
+  // increments iteration() and notifies the observer.
+  void step();
+
+  std::size_t iteration() const { return iteration_; }
+  std::size_t evaluations() const { return evaluations_; }
+  bool initialized() const { return initialized_; }
+
+  // nullptr detaches. Not owned; must outlive its attachment.
+  void set_observer(Observer* observer) { observer_ = observer; }
+
+ protected:
+  OptimizerBase() = default;
+  OptimizerBase(const OptimizerBase&) = default;
+  OptimizerBase& operator=(const OptimizerBase&) = default;
+
+  void announce(std::string_view phase);  // no-op without observer
+  void count_evaluations(std::size_t n = 1) { evaluations_ += n; }
+  Rng& rng();                              // throws logic_error before initialize
+  void begin_initialize(Seed seed);        // resets iteration, evaluations, rng; marks initialized
+  void abort_initialize();                 // back to not-initialized: resets counters, drops rng
+  virtual void do_step() = 0;
+
+ private:
+  Observer* observer_ = nullptr;
+  std::optional<Rng> rng_;
+  std::size_t iteration_ = 0;
+  std::size_t evaluations_ = 0;
+  bool initialized_ = false;
+};
+
+template <class Problem>
+class Optimizer : public OptimizerBase {
+ public:
+  // Resolves params against schema() (throws std::invalid_argument before any
+  // state changes), copies problem, calls begin_initialize(seed), then
+  // do_initialize. Re-callable at any time. If do_initialize (or the problem
+  // copy) throws, the optimizer is left not initialized and the exception is
+  // rethrown, so it can never step on half-built state.
+  void initialize(const Problem& problem, const Params& params, Seed seed) {
+    ResolvedParams resolved = resolve(schema(), params);
+    try {
+      problem_ = problem;
+      begin_initialize(seed);
+      do_initialize(resolved);
+    } catch (...) {
+      abort_initialize();
+      problem_.reset();
+      throw;
+    }
+  }
+
+  // Throws std::logic_error before initialize.
+  const Problem& problem() const {
+    if (!problem_) throw std::logic_error("optimizer: problem() called before initialize()");
+    return *problem_;
+  }
+
+ protected:
+  virtual void do_initialize(const ResolvedParams& params) = 0;
+
+ private:
+  std::optional<Problem> problem_;
+};
+
+extern template class Optimizer<ContinuousProblem>;
+extern template class Optimizer<GraphProblem>;
+
+using ContinuousOptimizer = Optimizer<ContinuousProblem>;
+using GraphOptimizer = Optimizer<GraphProblem>;
+
+}  // namespace ethorithm
+
+#endif  // ETHORITHM_OPTIMIZER_HPP

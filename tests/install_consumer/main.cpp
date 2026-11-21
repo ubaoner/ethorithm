@@ -1,0 +1,29 @@
+#include <iostream>
+#include <string_view>
+
+#include <ethorithm/ethorithm.hpp>
+#include <ethorithm/version.hpp>
+
+namespace {
+class PhasePrinter : public ethorithm::Observer {
+ public:
+  void on_phase(std::string_view phase, const ethorithm::OptimizerBase&) override {
+    ++phase_count_;
+    if (phase_count_ <= 3) std::cout << "phase: " << phase << "\n";
+  }
+
+ private:
+  int phase_count_ = 0;
+};
+}  // namespace
+
+int main() {
+  auto pso = ethorithm::make_continuous("pso");
+  PhasePrinter printer;
+  pso->set_observer(&printer);
+  pso->initialize(ethorithm::benchmarks::sphere(), ethorithm::Params{}, 42);
+  for (int i = 0; i < 50; ++i) pso->step();
+  const double fitness = pso->best().fitness;
+  std::cout << "ethorithm best fitness after 50 steps: " << fitness << "\n";
+  return fitness < 1e-3 ? 0 : 1;
+}

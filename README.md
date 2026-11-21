@@ -1,0 +1,123 @@
+# Ethorithm
+
+Ethorithm is a standalone C++17 library of bio-inspired optimization algorithms. It depends only on the C++ standard library and exposes the `ethorithm::ethorithm` CMake target. Algorithms are stepped one iteration at a time, can report their internal phases to an observer, and are fully deterministic for a given seed.
+
+## Requirements
+
+Required:
+
+- GCC >= 13 or Clang >= 17
+- CMake >= 3.21
+- Ninja
+- git
+- Internet access on the first configure (GoogleTest is fetched for the tests)
+
+```bash
+sudo apt update && sudo apt install -y build-essential cmake ninja-build git
+```
+
+Optional:
+
+- Clang (build with `-DCMAKE_CXX_COMPILER=clang++`):
+
+  ```bash
+  sudo apt install -y clang lld
+  ```
+
+- Emscripten 3.1.74, for the WebAssembly compile check:
+
+  ```bash
+  git clone https://github.com/emscripten-core/emsdk.git ~/emsdk && cd ~/emsdk && ./emsdk install 3.1.74 && ./emsdk activate 3.1.74
+  ```
+
+  Then source it in the build shell only, and build:
+
+  ```bash
+  source ~/emsdk/emsdk_env.sh
+  emcmake cmake -S . -B build-wasm -DETHORITHM_BUILD_TESTS=OFF && cmake --build build-wasm
+  ```
+
+## Algorithms
+
+| Id | Algorithm | Family | Problem kind |
+|----|-----------|--------|--------------|
+| `pso` | Particle Swarm Optimization | Swarm | Continuous |
+| `aco` | Ant Colony Optimization | Ants | Graph (TSP) |
+
+Genetic Algorithm and Artificial Bee Colony are planned for a later release.
+
+## Usage
+
+```cpp
+#include <iostream>
+#include <string_view>
+#include <ethorithm/ethorithm.hpp>
+
+class PhasePrinter : public ethorithm::Observer {
+ public:
+  void on_phase(std::string_view phase, const ethorithm::OptimizerBase&) override {
+    std::cout << "phase: " << phase << "\n";
+  }
+};
+
+int main() {
+  auto pso = ethorithm::make_continuous("pso");
+  PhasePrinter printer;
+  pso->set_observer(&printer);
+  pso->initialize(ethorithm::benchmarks::sphere(), ethorithm::Params{}, 42);
+  for (int i = 0; i < 50; ++i) pso->step();
+  std::cout << "best fitness: " << pso->best().fitness << "\n";
+}
+```
+
+Invalid parameters throw `std::invalid_argument` naming the offending field; calling `step()` before `initialize()` throws `std::logic_error`.
+
+## Build and test
+
+```bash
+cmake -S . -B build -G Ninja
+cmake --build build
+ctest --test-dir build --output-on-failure
+```
+
+## Using Ethorithm in your project
+
+With `find_package` (after installing):
+
+```bash
+cmake -S . -B build -G Ninja -DETHORITHM_BUILD_TESTS=OFF -DCMAKE_INSTALL_PREFIX="$HOME/.local"
+cmake --build build && cmake --install build
+```
+
+```cmake
+find_package(ethorithm 0.1 REQUIRED)
+target_link_libraries(my_app PRIVATE ethorithm::ethorithm)
+```
+
+Configure your project with `-DCMAKE_PREFIX_PATH="$HOME/.local"` (or whichever prefix you installed to). The library is static by default and built position-independent, so it can be linked into shared libraries; pass `-DBUILD_SHARED_LIBS=ON` for a shared build.
+
+With `FetchContent`:
+
+```cmake
+include(FetchContent)
+FetchContent_Declare(ethorithm
+  GIT_REPOSITORY https://github.com/fadi-labib/ethorithm.git
+  GIT_TAG v0.1.0)
+FetchContent_MakeAvailable(ethorithm)
+target_link_libraries(my_app PRIVATE ethorithm::ethorithm)
+```
+
+Tests are off by default when Ethorithm is consumed as a subproject.
+
+WebAssembly: when built with Emscripten, the `ethorithm::ethorithm` target adds `-fexceptions` to its compile and link options, so consumers that link the target get catchable `std::invalid_argument` errors automatically (Emscripten otherwise aborts on throw). If you compile against the headers without the target, pass `-fexceptions` yourself.
+
+Note: `population()` returns a snapshot by value. Keep it in a local before calling `channel()`, because the returned pointer refers into that snapshot:
+
+```cpp
+auto pop = optimizer->population();
+const ethorithm::Channel* velocity = pop.channel("velocity");
+```
+
+## License
+
+MIT, copyright Fadi Labib. See [LICENSE](LICENSE).

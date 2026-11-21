@@ -6,7 +6,7 @@
 
 **Architecture:** A static library `ethorithm::ethorithm` with public headers under `include/ethorithm/`. Algorithms derive from `Optimizer<Problem>`, announce named phases to an optional `Observer`, count objective evaluations, and draw all randomness from a seeded in-house RNG. A registry lets consumers (the future `ethorithm-sim`) list and construct algorithms by id. Nothing in this repo knows about simulation, WebAssembly, ROS or the web.
 
-**Tech Stack:** C++17, CMake ≥ 3.20, GoogleTest 1.15.2 (via `FetchContent`), GitHub Actions (GCC, Clang, Emscripten compile check).
+**Tech Stack:** C++17, CMake ≥ 3.21, GoogleTest 1.15.2 (via `FetchContent`), GitHub Actions (GCC, Clang, Emscripten compile check).
 
 **Spec:** `docs/superpowers/specs/2026-11-21-ethorithm-design.md` (sections "Library (`ethorithm`)", "Settled after builder review", "Quality bar", "Relation to ethobot").
 
@@ -77,7 +77,7 @@ ethorithm/
 **Interfaces:**
 - Produces: target `ethorithm::ethorithm` (static library); header `ethorithm/version.hpp` with `namespace ethorithm { inline constexpr const char * VERSION = "0.1.0"; }`; CMake options `ETHORITHM_BUILD_TESTS` (default `ON` only when `PROJECT_IS_TOP_LEVEL`) and `ETHORITHM_WERROR` (default `OFF`).
 
-- [ ] **Step 1: Write `CMakeLists.txt`** — `project(ethorithm VERSION 0.1.0 LANGUAGES CXX)`, `cmake_minimum_required(VERSION 3.20)`, C++17 no extensions, `-Wall -Wextra -Wpedantic` (plus `-Werror` when `ETHORITHM_WERROR`), `configure_file` for `version.hpp` into the build tree's `include/ethorithm/`, `add_library(ethorithm STATIC ...)` + `add_library(ethorithm::ethorithm ALIAS ethorithm)`, `target_include_directories` with `$<BUILD_INTERFACE:...>`/`$<INSTALL_INTERFACE:include>`. Until Task 2 adds sources, compile a placeholder `src/version.cpp` that includes the header. `add_subdirectory(tests)` when `ETHORITHM_BUILD_TESTS`.
+- [ ] **Step 1: Write `CMakeLists.txt`** — `project(ethorithm VERSION 0.1.0 LANGUAGES CXX)`, `cmake_minimum_required(VERSION 3.21)`, C++17 no extensions, `-Wall -Wextra -Wpedantic` (plus `-Werror` when `ETHORITHM_WERROR`), `configure_file` for `version.hpp` into the build tree's `include/ethorithm/`, `add_library(ethorithm STATIC ...)` + `add_library(ethorithm::ethorithm ALIAS ethorithm)`, `target_include_directories` with `$<BUILD_INTERFACE:...>`/`$<INSTALL_INTERFACE:include>`. Until Task 2 adds sources, compile a placeholder `src/version.cpp` that includes the header. `add_subdirectory(tests)` when `ETHORITHM_BUILD_TESTS`.
 - [ ] **Step 2: Write `tests/CMakeLists.txt`** — `FetchContent_Declare(googletest URL https://github.com/google/googletest/archive/refs/tags/v1.15.2.tar.gz)`, `FetchContent_MakeAvailable`, one executable `ethorithm_tests` collecting `*_test.cpp`, `gtest_discover_tests`.
 - [ ] **Step 3: Write the failing test** `tests/version_test.cpp`:
 
@@ -656,7 +656,10 @@ cmake --build build/consumer && ./build/consumer/consumer
 
 Expected: consumer exits 0.
 - [ ] **Step 4: Extend CI** with two jobs: `install-consumer` (the commands above) and `emscripten` (`mymindstorm/setup-emsdk@v14` with emsdk `3.1.74`, then `emcmake cmake -S . -B build-wasm -DETHORITHM_BUILD_TESTS=OFF && cmake --build build-wasm`). The Emscripten job only compiles the library; it guarantees a release can't break `ethorithm-sim`.
-- [ ] **Step 5: Write `README.md`**: what Ethorithm is, the algorithm table (id, family, problem kind), a 15-line usage example (PSO with an observer printing phases), build/test commands, consuming via `find_package` and via `FetchContent` (`GIT_TAG v0.1.0`), license.
+- [ ] **Step 5: Write `README.md`**: a **Requirements** section first, with copy-paste commands:
+  - Required: GCC ≥ 13 or Clang ≥ 17, CMake ≥ 3.21, Ninja, git, internet on first configure (GoogleTest is fetched). Command: `sudo apt update && sudo apt install -y build-essential cmake ninja-build git`
+  - Optional: Clang (`sudo apt install -y clang lld`, build with `-DCMAKE_CXX_COMPILER=clang++`); Emscripten 3.1.74 for the WebAssembly compile check (`git clone https://github.com/emscripten-core/emsdk.git ~/emsdk && cd ~/emsdk && ./emsdk install 3.1.74 && ./emsdk activate 3.1.74`, then `source ~/emsdk/emsdk_env.sh` in the build shell only, then `emcmake cmake -S . -B build-wasm -DETHORITHM_BUILD_TESTS=OFF && cmake --build build-wasm`).
+  Then: what Ethorithm is, the algorithm table (id, family, problem kind), a 15-line usage example (PSO with an observer printing phases), build/test commands, consuming via `find_package` and via `FetchContent` (`GIT_TAG v0.1.0`), license.
 - [ ] **Step 6: Run the full suite and the consumer once more** — expect all PASS.
 - [ ] **Step 7: Commit** `chore: add packaging, install consumer and emscripten CI`
 - [ ] **Step 8: Tag locally** `git tag -a v0.1.0 -m "ethorithm v0.1.0"`. Do not push: the GitHub repo does not exist yet.

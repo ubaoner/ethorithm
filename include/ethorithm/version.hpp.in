@@ -1,0 +1,11 @@
+#ifndef ETHORITHM_VERSION_HPP_
+#define ETHORITHM_VERSION_HPP_
+
+namespace ethorithm
+{
+
+inline constexpr const char * VERSION = "@PROJECT_VERSION@";
+
+}  // namespace ethorithm
+
+#endif  // ETHORITHM_VERSION_HPP_
