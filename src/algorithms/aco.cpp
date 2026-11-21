@@ -117,7 +117,7 @@ Tour Aco::build_tour(std::size_t start, double* choices) {
     std::size_t chosen = candidates.size() - 1;
     const bool weighted = total > 0.0 && std::isfinite(total);
     if (choices) {
-      // Row for this decision: probabilities exactly as the draw below uses them.
+      // Row for this decision: widths of the cumulative intervals, i.e. the exact intervals the roulette uses.
       double* row = choices + (tour.size() - 1) * n_;
       std::fill(row, row + n_, 0.0);
       for (std::size_t k = 0; k < candidates.size(); ++k) {

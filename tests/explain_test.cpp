@@ -89,8 +89,12 @@ TEST(Explain, EnablingAfterInitializeWorks) {
 TEST(Explain, PsoTermsSumToUnclampedVelocity) {
   Pso pso;
   pso.set_explain(true);
-  pso.initialize(benchmarks::rastrigin(), {}, 7);
+  const double vfrac = 0.2;
+  Params params;
+  params.set("max_velocity_fraction", vfrac);
+  pso.initialize(benchmarks::rastrigin(), params, 7);
   const auto& prob = pso.problem();
+  std::size_t total_clamped = 0;
   for (int s = 0; s < 5; ++s) {
     // Capture the velocities produced by velocity_update itself: inspect the
     // explain channels against the velocity right after that phase.
@@ -119,7 +123,7 @@ TEST(Explain, PsoTermsSumToUnclampedVelocity) {
     std::size_t n_clamped = 0;
     for (std::size_t k = 0; k < vel.size(); ++k) {
       const std::size_t d = k % dims;
-      const double vmax = 0.2 * (prob.upper()[d] - prob.lower()[d]);
+      const double vmax = vfrac * (prob.upper()[d] - prob.lower()[d]);
       if (clamped[k] == 0.0) {
         EXPECT_NEAR(mom[k] + cog[k] + soc[k], vel[k], 1e-12);
       } else {
@@ -128,8 +132,9 @@ TEST(Explain, PsoTermsSumToUnclampedVelocity) {
         ++n_clamped;
       }
     }
-    (void)n_clamped;
+    total_clamped += n_clamped;
   }
+  EXPECT_GT(total_clamped, 0u);
 }
 
 TEST(Explain, PsoChannelsZeroBeforeFirstStep) {
@@ -226,4 +231,43 @@ TEST(Explain, AcoUniformFallback) {
       EXPECT_EQ(nonzero, n - 1 - k);
     }
   }
+}
+
+TEST(Explain, AcoRealFallbackIsUniform) {
+  // Points 1e200 apart: eta^beta underflows to 0, so the roulette total is 0.
+  std::vector<Point2> pts;
+  for (int i = 0; i < 6; ++i) pts.push_back({1e200 * i, 0.0});
+  const auto g = GraphProblem::from_points("far", pts);
+  const std::size_t n = 6;
+  const Params params = P({{"ant_count", 3}, {"beta", 5.0}});
+  Aco on, off;
+  on.set_explain(true);
+  on.initialize(g, params, 4);
+  off.initialize(g, params, 4);
+  on.step();
+  off.step();
+  const auto pop = on.population();
+  const auto ch = need(pop, "explain_choices");
+  const auto tour = need(pop, "tour").data;
+  for (std::size_t a = 0; a < 3; ++a) {
+    std::vector<bool> visited(n, false);
+    visited[static_cast<std::size_t>(tour[a * n])] = true;
+    for (std::size_t k = 0; k + 1 < n; ++k) {
+      const double* row = &ch.data[a * ch.stride + k * n];
+      std::size_t nonzero = 0;
+      for (std::size_t j = 0; j < n; ++j) {
+        if (visited[j]) {
+          EXPECT_EQ(row[j], 0.0);
+        } else {
+          EXPECT_DOUBLE_EQ(row[j], 1.0 / static_cast<double>(n - 1 - k));
+          ++nonzero;
+        }
+      }
+      EXPECT_EQ(nonzero, n - 1 - k);
+      visited[static_cast<std::size_t>(tour[a * n + k + 1])] = true;
+    }
+  }
+  EXPECT_EQ(pop.channel("tour")->data, off.population().channel("tour")->data);
+  EXPECT_EQ(on.best().position, off.best().position);
+  EXPECT_EQ(on.best().fitness, off.best().fitness);
 }

@@ -26,6 +26,7 @@ class Pso : public ContinuousOptimizer {
 
  private:
   void require_initialized() const;
+  void reset_explain_storage();
 
   std::size_t count_ = 0;
   std::size_t dims_ = 0;
@@ -44,7 +45,6 @@ class Pso : public ContinuousOptimizer {
   std::vector<double> explain_cognitive_;
   std::vector<double> explain_social_;
   std::vector<double> explain_clamped_;
-  void reset_explain_storage();
 };
 
 }  // namespace ethorithm
