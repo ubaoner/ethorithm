@@ -37,8 +37,29 @@ Population Pso::population() const {
   pop.role_names = {"particle"};
   pop.channels.push_back({"velocity", ChannelScope::Agent, dims_, velocities_});
   pop.channels.push_back({"personal_best", ChannelScope::Agent, dims_, personal_best_});
+  if (explain()) {
+    pop.channels.push_back({"explain_momentum", ChannelScope::Agent, dims_, explain_momentum_});
+    pop.channels.push_back({"explain_cognitive", ChannelScope::Agent, dims_, explain_cognitive_});
+    pop.channels.push_back({"explain_social", ChannelScope::Agent, dims_, explain_social_});
+    pop.channels.push_back({"explain_clamped", ChannelScope::Agent, dims_, explain_clamped_});
+  }
   return pop;
 }
+
+void Pso::reset_explain_storage() {
+  if (explain()) {
+    explain_momentum_.assign(count_ * dims_, 0.0);
+    explain_cognitive_.assign(count_ * dims_, 0.0);
+    explain_social_.assign(count_ * dims_, 0.0);
+    explain_clamped_.assign(count_ * dims_, 0.0);
+  } else {
+    for (auto* v : {&explain_momentum_, &explain_cognitive_, &explain_social_, &explain_clamped_}) {
+      std::vector<double>().swap(*v);
+    }
+  }
+}
+
+void Pso::on_explain_changed() { reset_explain_storage(); }
 
 Solution Pso::best() const {
   require_initialized();
@@ -83,6 +104,7 @@ void Pso::do_initialize(const ResolvedParams& params) {
   count_evaluations(count_);
   personal_best_ = positions_;
   personal_best_fitness_ = fitness_;
+  reset_explain_storage();
 }
 
 void Pso::do_step() {
@@ -94,12 +116,26 @@ void Pso::do_step() {
       const std::size_t k = i * dims_ + d;
       const double r1 = rng().uniform();
       const double r2 = rng().uniform();
-      double v = inertia_ * velocities_[k] +
-                 cognitive_ * r1 * (personal_best_[k] - positions_[k]) +
-                 social_ * r2 * (global_best_.position[d] - positions_[k]);
-      if (v > max_velocity_[d]) v = max_velocity_[d];
-      if (v < -max_velocity_[d]) v = -max_velocity_[d];
+      const double momentum = inertia_ * velocities_[k];
+      const double cognitive = cognitive_ * r1 * (personal_best_[k] - positions_[k]);
+      const double social = social_ * r2 * (global_best_.position[d] - positions_[k]);
+      double v = momentum + cognitive + social;
+      bool clamped = false;
+      if (v > max_velocity_[d]) {
+        v = max_velocity_[d];
+        clamped = true;
+      }
+      if (v < -max_velocity_[d]) {
+        v = -max_velocity_[d];
+        clamped = true;
+      }
       velocities_[k] = v;
+      if (explain()) {
+        explain_momentum_[k] = momentum;
+        explain_cognitive_[k] = cognitive;
+        explain_social_[k] = social;
+        explain_clamped_[k] = clamped ? 1.0 : 0.0;
+      }
     }
   }
 

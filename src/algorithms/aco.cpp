@@ -52,8 +52,24 @@ Population Aco::population() const {
   std::vector<double> tour_data(tours_.begin(), tours_.end());
   pop.channels.push_back({"tour", ChannelScope::Agent, n_, std::move(tour_data)});
   pop.channels.push_back({"pheromone", ChannelScope::Global, n_ * n_, pheromone_});
+  if (explain()) {
+    pop.channels.push_back({"explain_choices", ChannelScope::Agent, (n_ - 1) * n_, explain_choices_});
+    pop.channels.push_back({"explain_deposit", ChannelScope::Agent, 1, explain_deposit_});
+  }
   return pop;
 }
+
+void Aco::reset_explain_storage() {
+  if (explain()) {
+    explain_choices_.assign(ants_ * (n_ - 1) * n_, 0.0);
+    explain_deposit_.assign(ants_, 0.0);
+  } else {
+    std::vector<double>().swap(explain_choices_);
+    std::vector<double>().swap(explain_deposit_);
+  }
+}
+
+void Aco::on_explain_changed() { reset_explain_storage(); }
 
 Solution Aco::best() const {
   require_initialized();
@@ -73,9 +89,10 @@ void Aco::do_initialize(const ResolvedParams& params) {
   starts_.assign(ants_, 0);
   lengths_.assign(ants_, std::numeric_limits<double>::infinity());
   best_ = Solution{{}, std::numeric_limits<double>::infinity()};
+  reset_explain_storage();
 }
 
-Tour Aco::build_tour(std::size_t start) {
+Tour Aco::build_tour(std::size_t start, double* choices) {
   const auto& p = problem();
   Tour tour;
   tour.reserve(n_);
@@ -98,7 +115,17 @@ Tour Aco::build_tour(std::size_t start) {
       cumulative.push_back(total);
     }
     std::size_t chosen = candidates.size() - 1;
-    if (total > 0.0 && std::isfinite(total)) {
+    const bool weighted = total > 0.0 && std::isfinite(total);
+    if (choices) {
+      // Row for this decision: probabilities exactly as the draw below uses them.
+      double* row = choices + (tour.size() - 1) * n_;
+      std::fill(row, row + n_, 0.0);
+      for (std::size_t k = 0; k < candidates.size(); ++k) {
+        const double w = cumulative[k] - (k == 0 ? 0.0 : cumulative[k - 1]);
+        row[candidates[k]] = weighted ? w / total : 1.0 / static_cast<double>(candidates.size());
+      }
+    }
+    if (weighted) {
       const double r = rng().uniform() * total;
       for (std::size_t k = 0; k < candidates.size(); ++k) {
         if (r < cumulative[k]) {
@@ -122,11 +149,13 @@ void Aco::do_step() {
   announce("construct_tours");
   for (std::size_t a = 0; a < ants_; ++a) {
     const std::size_t start = rng().uniform_index(n_);
-    const Tour tour = build_tour(start);
+    double* choices = explain() ? &explain_choices_[a * (n_ - 1) * n_] : nullptr;
+    const Tour tour = build_tour(start, choices);
     starts_[a] = start;
     std::copy(tour.begin(), tour.end(), tours_.begin() + static_cast<std::ptrdiff_t>(a * n_));
     lengths_[a] = p.tour_length(tour);
     count_evaluations();
+    if (explain()) explain_deposit_[a] = deposit_ / std::max(lengths_[a], MIN_COST);
     if (lengths_[a] < best_.fitness) {
       best_.fitness = lengths_[a];
       best_.position.assign(tour.begin(), tour.end());

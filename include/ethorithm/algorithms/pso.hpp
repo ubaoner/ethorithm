@@ -22,6 +22,7 @@ class Pso : public ContinuousOptimizer {
  protected:
   void do_initialize(const ResolvedParams& params) override;
   void do_step() override;
+  void on_explain_changed() override;
 
  private:
   void require_initialized() const;
@@ -38,6 +39,12 @@ class Pso : public ContinuousOptimizer {
   std::vector<double> personal_best_;
   std::vector<double> personal_best_fitness_;
   Solution global_best_{{}, 0.0};
+  // Explain storage (count_ * dims_ each); empty while explain is off.
+  std::vector<double> explain_momentum_;
+  std::vector<double> explain_cognitive_;
+  std::vector<double> explain_social_;
+  std::vector<double> explain_clamped_;
+  void reset_explain_storage();
 };
 
 }  // namespace ethorithm

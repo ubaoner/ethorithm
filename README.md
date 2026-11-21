@@ -72,6 +72,29 @@ int main() {
 
 Invalid parameters throw `std::invalid_argument` naming the offending field; calling `step()` before `initialize()` throws `std::logic_error`.
 
+## Explain recording
+
+Explain recording is opt-in and off by default. With `set_explain(true)` (before or after `initialize`), `population()` adds `explain_*` channels showing the numbers behind the most recent step. It never changes the random sequence or the results, and uses no memory while off.
+
+| Algorithm | Channel | Scope / stride | Meaning |
+|-----------|---------|----------------|---------|
+| `pso` | `explain_momentum` | agent / dimensions | `inertia * v_prev` |
+| `pso` | `explain_cognitive` | agent / dimensions | `c1 * r1 * (pbest - x)` |
+| `pso` | `explain_social` | agent / dimensions | `c2 * r2 * (gbest - x)` |
+| `pso` | `explain_clamped` | agent / dimensions | 1.0 if that velocity component hit the speed limit, else 0.0 |
+| `aco` | `explain_choices` | agent / (n-1)*n | Decision k of an ant: probability of each city (0 for visited cities) |
+| `aco` | `explain_deposit` | agent / 1 | Pheromone amount the ant deposits |
+
+```cpp
+ethorithm::Pso pso;
+pso.set_explain(true);
+pso.initialize(ethorithm::benchmarks::sphere(), {}, 1);
+pso.step();
+const auto* social = pso.population().channel("explain_social");
+```
+
+All explain channels exist and are zero-filled before the first step.
+
 ## Build and test
 
 ```bash

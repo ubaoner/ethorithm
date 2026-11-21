@@ -11,6 +11,12 @@ void OptimizerBase::step() {
   if (observer_) observer_->on_iteration_end(*this);
 }
 
+void OptimizerBase::set_explain(bool on) {
+  if (explain_ == on) return;
+  explain_ = on;
+  if (initialized_) on_explain_changed();
+}
+
 void OptimizerBase::announce(std::string_view phase) {
   if (observer_) observer_->on_phase(phase, *this);
 }

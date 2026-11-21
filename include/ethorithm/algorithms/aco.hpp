@@ -22,10 +22,13 @@ class Aco : public GraphOptimizer {
  protected:
   void do_initialize(const ResolvedParams& params) override;
   void do_step() override;
+  void on_explain_changed() override;
 
  private:
   void require_initialized() const;
-  Tour build_tour(std::size_t start);
+  // choices: when non-null, (n-1)*n doubles receiving the per-decision probabilities.
+  Tour build_tour(std::size_t start, double* choices);
+  void reset_explain_storage();
 
   std::size_t ants_ = 0;
   std::size_t n_ = 0;
@@ -38,6 +41,9 @@ class Aco : public GraphOptimizer {
   std::vector<std::size_t> starts_; // ants
   std::vector<double> lengths_;     // ants
   Solution best_{{}, 0.0};
+  // Explain storage; empty while explain is off.
+  std::vector<double> explain_choices_;  // ants * (n-1) * n
+  std::vector<double> explain_deposit_;  // ants
 };
 
 }  // namespace ethorithm

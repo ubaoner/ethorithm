@@ -39,6 +39,12 @@ class OptimizerBase {
   // nullptr detaches. Not owned; must outlive its attachment.
   void set_observer(Observer* observer) { observer_ = observer; }
 
+  // Opt-in explain recording: when on, population() carries extra channels
+  // named "explain_*". Off by default; turning it on never changes the random
+  // sequence or results. May be called before or after initialize.
+  void set_explain(bool on);
+  bool explain() const { return explain_; }
+
  protected:
   OptimizerBase() = default;
   OptimizerBase(const OptimizerBase&) = default;
@@ -50,6 +56,9 @@ class OptimizerBase {
   void begin_initialize(Seed seed);        // resets iteration, evaluations, rng; marks initialized
   void abort_initialize();                 // back to not-initialized: resets counters, drops rng
   virtual void do_step() = 0;
+  // Called by set_explain when the flag changes; derived classes allocate
+  // (zero-filled) or release their explain storage if already initialized.
+  virtual void on_explain_changed() {}
 
  private:
   Observer* observer_ = nullptr;
@@ -57,6 +66,7 @@ class OptimizerBase {
   std::size_t iteration_ = 0;
   std::size_t evaluations_ = 0;
   bool initialized_ = false;
+  bool explain_ = false;
 };
 
 template <class Problem>
