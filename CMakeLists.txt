@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(ethorithm VERSION 0.2.0 LANGUAGES CXX)
+project(ethorithm VERSION 0.3.0 LANGUAGES CXX)
 
 option(ETHORITHM_BUILD_TESTS "Build ethorithm unit tests" ${PROJECT_IS_TOP_LEVEL})
 option(ETHORITHM_WERROR "Treat compiler warnings as errors" OFF)
@@ -22,6 +22,7 @@ add_library(ethorithm
   src/problems/benchmarks.cpp
   src/problems/graph_problem.cpp
   src/problems/tsp.cpp
+  src/problems/road_network.cpp
   src/optimizer.cpp
   src/algorithms/pso.cpp
   src/algorithms/aco.cpp

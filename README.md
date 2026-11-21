@@ -95,6 +95,20 @@ const auto* social = pso.population().channel("explain_social");
 
 All explain channels exist and are zero-filled before the first step.
 
+## Road networks
+
+`RoadNetwork` turns a street graph into a tour problem. Costs are shortest-path distances (Dijkstra), so an ACO tour follows real streets rather than straight lines.
+
+```cpp
+std::vector<ethorithm::Point2> nodes = {{0, 0}, {100, 0}, {100, 80}, {0, 80}};
+std::vector<ethorithm::RoadEdge> edges = {{0, 1, 100}, {1, 2, 80}, {2, 3, 100}, {3, 0, 80}};
+ethorithm::RoadNetwork net(nodes, edges);
+ethorithm::GraphProblem problem = net.tour_problem("walk", {0, 1, 2});  // stops are node indices
+std::vector<std::size_t> path = net.route(0, 1);  // node path between stops 0 and 1
+```
+
+`tour_problem` throws `std::invalid_argument` for fewer than 3 stops, duplicate or out-of-range stops, or an unreachable pair (the message names the stop). `route` takes positions in the stops vector of the last `tour_problem` call and throws `std::logic_error` before one.
+
 ## Build and test
 
 ```bash
