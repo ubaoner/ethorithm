@@ -109,6 +109,20 @@ std::vector<std::size_t> path = net.route(0, 1);  // node path between stops 0 a
 
 `tour_problem` throws `std::invalid_argument` for fewer than 3 stops, duplicate or out-of-range stops, or an unreachable pair (the message names the stop). `route` takes positions in the stops vector of the last `tour_problem` call and throws `std::logic_error` before one.
 
+## Exact solver
+
+For small problems you can compute the true optimal tour with Held-Karp dynamic programming and compare an optimizer against it. It supports 3 to `exact::MAX_EXACT_STOPS` (18) stops and throws `std::invalid_argument` outside that range.
+
+```cpp
+#include <ethorithm/ethorithm.hpp>
+
+auto problem = ethorithm::tsp::random(12, 1);
+ethorithm::exact::ExactTour best = ethorithm::exact::solve_tsp(problem);  // tour starts at node 0
+ethorithm::exact::ExactCost cost = ethorithm::exact::estimate(12);       // steps = n^2 * 2^n
+```
+
+Costs are read as `cost(i, j)`, so asymmetric problems work. Memory grows as n * 2^n, which is why the limit is 18 (about 2.4M table entries; roughly 0.1 s natively).
+
 ## Build and test
 
 ```bash

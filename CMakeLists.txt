@@ -23,6 +23,7 @@ add_library(ethorithm
   src/problems/graph_problem.cpp
   src/problems/tsp.cpp
   src/problems/road_network.cpp
+  src/exact/tsp_exact.cpp
   src/optimizer.cpp
   src/algorithms/pso.cpp
   src/algorithms/aco.cpp

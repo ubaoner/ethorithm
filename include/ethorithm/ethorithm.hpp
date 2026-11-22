@@ -14,6 +14,7 @@
 #include "ethorithm/problems/graph_problem.hpp"
 #include "ethorithm/problems/tsp.hpp"
 #include "ethorithm/problems/road_network.hpp"
+#include "ethorithm/exact/tsp_exact.hpp"
 #include "ethorithm/algorithms/pso.hpp"
 #include "ethorithm/algorithms/aco.hpp"
 
