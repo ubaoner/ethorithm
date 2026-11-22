@@ -118,10 +118,10 @@ For small problems you can compute the true optimal tour with Held-Karp dynamic 
 
 auto problem = ethorithm::tsp::random(12, 1);
 ethorithm::exact::ExactTour best = ethorithm::exact::solve_tsp(problem);  // tour starts at node 0
-ethorithm::exact::ExactCost cost = ethorithm::exact::estimate(12);       // steps = n^2 * 2^n
+ethorithm::exact::ExactCost cost = ethorithm::exact::estimate(12);       // textbook bound: n^2 * 2^n steps
 ```
 
-Costs are read as `cost(i, j)`, so asymmetric problems work. Memory grows as n * 2^n, which is why the limit is 18 (about 2.4M table entries; roughly 0.1 s natively).
+Costs are read as `cost(i, j)`, so asymmetric problems work. Memory grows as n * 2^n, which is why the limit is 18 (the real table is (n-1) * 2^(n-1), about 2.2M entries or 20 MB at n = 18; roughly 0.1 s natively). `estimate` returns the textbook upper bound, not the exact allocation.
 
 ## Build and test
 
@@ -141,7 +141,7 @@ cmake --build build && cmake --install build
 ```
 
 ```cmake
-find_package(ethorithm 0.1 REQUIRED)
+find_package(ethorithm 0.3 REQUIRED)
 target_link_libraries(my_app PRIVATE ethorithm::ethorithm)
 ```
 
@@ -153,7 +153,7 @@ With `FetchContent`:
 include(FetchContent)
 FetchContent_Declare(ethorithm
   GIT_REPOSITORY https://github.com/fadi-labib/ethorithm.git
-  GIT_TAG v0.1.0)
+  GIT_TAG v0.3.0)
 FetchContent_MakeAvailable(ethorithm)
 target_link_libraries(my_app PRIVATE ethorithm::ethorithm)
 ```

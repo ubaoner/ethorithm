@@ -26,7 +26,8 @@ struct ExactCost {
   double memory_bytes;  // n * 2^n doubles
 };
 
-// Rough work estimate for UI explanations. Valid for any n >= 1; values may be huge.
+// Textbook upper bound for UI explanations (the solver itself allocates about (n-1) * 2^(n-1)
+// doubles plus one byte each for parents). Valid for any n >= 1; n is clamped to 2000.
 ExactCost estimate(std::size_t n);
 
 }  // namespace exact

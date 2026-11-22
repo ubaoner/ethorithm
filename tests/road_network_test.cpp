@@ -41,6 +41,18 @@ TEST(RoadNetwork, TourCostsAreShortestPaths) {
   EXPECT_DOUBLE_EQ(p.points()[3].y, 3.0);
 }
 
+TEST(RoadNetwork, CheaperDetourBeatsFewerHops) {
+  // a-b direct costs 10; a-c-b costs 2, so Dijkstra must take the two-hop path.
+  RoadNetwork net({{0, 0}, {10, 0}, {5, 1}, {0, 5}},
+                  {{0, 1, 10.0}, {0, 2, 1.0}, {2, 1, 1.0}, {0, 3, 4.0}, {3, 1, 9.0}});
+  GraphProblem p = net.tour_problem("detour", {0, 1, 3});
+  EXPECT_DOUBLE_EQ(p.cost(0, 1), 2.0);
+  EXPECT_DOUBLE_EQ(p.cost(0, 2), 4.0);
+  EXPECT_DOUBLE_EQ(p.cost(2, 1), 6.0);  // 3 -> 0 -> 2 -> 1 beats the direct 9
+  const std::vector<std::size_t> path = net.route(0, 1);
+  EXPECT_EQ(path, (std::vector<std::size_t>{0, 2, 1}));
+}
+
 TEST(RoadNetwork, RouteIsContiguousAndMatchesCost) {
   RoadNetwork net = make_grid(4);
   const std::vector<std::size_t> stops{0, 5, 15, 12};

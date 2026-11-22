@@ -109,14 +109,22 @@ TEST(ExactTsp, EstimateMatchesFormula) {
 }
 
 TEST(ExactTsp, N18FinishesQuickly) {
-  if (kSlowBuild) GTEST_SKIP() << "timing is only meaningful in optimized, unsanitized builds";
-  GraphProblem p = tsp::random(18, 42);
+  // Always solve the MAX_EXACT_STOPS boundary; only the timing bound needs an optimized build.
+  GraphProblem p = tsp::random(exact::MAX_EXACT_STOPS, 42);
   const auto t0 = std::chrono::steady_clock::now();
   exact::ExactTour r = exact::solve_tsp(p);
   const double secs =
       std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-  EXPECT_LT(secs, 3.0);
+  if (!kSlowBuild) {
+    EXPECT_LT(secs, 3.0);
+  }
+  ASSERT_EQ(r.tour.size(), exact::MAX_EXACT_STOPS);
   EXPECT_NEAR(p.tour_length(r.tour), r.length, 1e-9);
+  // The optimum can never be beaten by a good heuristic tour.
+  Aco aco;
+  aco.initialize(p, {}, 7);
+  for (int i = 0; i < 30; ++i) aco.step();
+  EXPECT_LE(r.length, aco.best().fitness + 1e-9);
   RecordProperty("n18_seconds", std::to_string(secs));
   std::cout << "n=18 solve time: " << secs << " s\n";
 }
