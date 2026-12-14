@@ -26,6 +26,7 @@ add_library(ethorithm
   src/exact/tsp_exact.cpp
   src/detail/tour_search.cpp
   src/heuristics/tsp_heuristics.cpp
+  src/bounds/held_karp_bound.cpp
   src/optimizer.cpp
   src/algorithms/pso.cpp
   src/algorithms/aco.cpp

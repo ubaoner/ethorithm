@@ -20,3 +20,5 @@ endif()
 
 include(GoogleTest)
 gtest_discover_tests(ethorithm_tests)
+# Fixtures: walking-distance matrices of real Berlin stop sets (ethorithm-sim tools/berlin/pool_matrix).
+target_compile_definitions(ethorithm_tests PRIVATE ETHORITHM_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")

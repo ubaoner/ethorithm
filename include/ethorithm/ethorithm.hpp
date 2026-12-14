@@ -16,6 +16,7 @@
 #include "ethorithm/problems/road_network.hpp"
 #include "ethorithm/exact/tsp_exact.hpp"
 #include "ethorithm/heuristics/tsp_heuristics.hpp"
+#include "ethorithm/bounds/held_karp_bound.hpp"
 #include "ethorithm/algorithms/pso.hpp"
 #include "ethorithm/algorithms/aco.hpp"
 
