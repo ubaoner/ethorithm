@@ -24,6 +24,7 @@ add_library(ethorithm
   src/problems/tsp.cpp
   src/problems/road_network.cpp
   src/exact/tsp_exact.cpp
+  src/exact/branch_and_bound.cpp
   src/detail/tour_search.cpp
   src/heuristics/tsp_heuristics.cpp
   src/bounds/held_karp_bound.cpp
