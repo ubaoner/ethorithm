@@ -25,5 +25,14 @@ int main() {
   for (int i = 0; i < 50; ++i) pso->step();
   const double fitness = pso->best().fitness;
   std::cout << "ethorithm best fitness after 50 steps: " << fitness << "\n";
-  return fitness < 1e-3 ? 0 : 1;
+  if (fitness >= 1e-3) return 1;
+
+  // v0.4.0: tour baselines and the exact branch-and-bound on a small tour.
+  const auto tour = ethorithm::tsp::circle(10);
+  ethorithm::heuristics::MultiStart ms(tour, 1);
+  ms.run(4);
+  ethorithm::exact::BranchAndBound bnb(tour, ms.best_tour());
+  bnb.run(1000);
+  std::cout << "tour proven: " << bnb.done() << ", length " << bnb.best_length() << "\n";
+  return bnb.done() ? 0 : 1;
 }

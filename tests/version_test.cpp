@@ -2,7 +2,7 @@
 
 #include "ethorithm/version.hpp"
 
-TEST(Version, Is030)
+TEST(Version, Is040)
 {
-  EXPECT_STREQ(ethorithm::VERSION, "0.3.0");
+  EXPECT_STREQ(ethorithm::VERSION, "0.4.0");
 }

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.0
+
+- Add `StopTable`: walking distances and compact street routes among a fixed pool of stops on a `RoadNetwork`, computed on demand (`ensure`, `ensure_some`) and sliced per selection (`subproblem`, with costs equal to `tour_problem`'s). `RoadNetwork` gains `edge_index`, `edge_count`, `nodes` and `shortest_paths`.
+- Add `heuristics::nearest_neighbour`, `two_opt`, `or_opt`, `local_search` and `MultiStart` for symmetric tour problems; `GraphProblem` gains `costs()` and `is_symmetric()`.
+- Add `bounds::held_karp_bound`: the Held-Karp 1-tree lower bound with subgradient ascent.
+- Add `exact::BranchAndBound`: an incremental branch-and-bound exact solver on 1-tree bounds.
+- ACO gains the `local_search` parameter (default 0): 1 polishes each ant's tour with 2-opt + Or-opt before it deposits. With 0, results are unchanged.
+- Add the `nearest_untangle` optimizer (`Family::Heuristic`): the nearest-neighbour tour, improved by one local-search move per iteration.
+- Existing behaviour and results are unchanged.
+
 ## 0.3.0
 
 - Add `ethorithm::exact::solve_tsp`: an exact Held-Karp tour solver for problems of 3 to `MAX_EXACT_STOPS` (18) stops. It returns the optimal closed tour starting at node 0 and its length, reads `cost(i, j)` as given (asymmetric costs work), and throws `std::invalid_argument` outside the supported size. `exact::estimate(n)` gives the textbook upper bound on steps and memory (n^2 * 2^n steps, n * 2^n doubles) for explanations. Existing behaviour is unchanged.

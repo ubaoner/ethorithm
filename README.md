@@ -43,6 +43,9 @@ Optional:
 |----|-----------|--------|--------------|
 | `pso` | Particle Swarm Optimization | Swarm | Continuous |
 | `aco` | Ant Colony Optimization | Ants | Graph (TSP) |
+| `nearest_untangle` | Nearest Neighbour + Local Search | Heuristic | Graph (TSP) |
+
+ACO's `local_search` parameter (0 or 1, default 0) polishes each ant's tour with 2-opt + Or-opt before it deposits ("ants + 2-opt polish"). `nearest_untangle` is the classic baseline as a steppable optimizer: the nearest-neighbour tour, then one improving local-search move per iteration (`moves_per_iteration`) until none is left.
 
 Genetic Algorithm and Artificial Bee Colony are planned for a later release.
 
@@ -123,6 +126,40 @@ ethorithm::exact::ExactCost cost = ethorithm::exact::estimate(12);       // text
 
 Costs are read as `cost(i, j)`, so asymmetric problems work. Memory grows as n * 2^n, which is why the limit is 18 (the real table is (n-1) * 2^(n-1), about 2.2M entries or 20 MB at n = 18; roughly 0.1 s natively). `estimate` returns the textbook upper bound, not the exact allocation.
 
+## Stop pools
+
+`StopTable` holds walking distances among a fixed pool of stops on a `RoadNetwork` and slices any selection into a tour problem, so a visitor can change the selection without recomputing shortest paths. Rows are computed on demand (one Dijkstra per pool stop); each pair's street route is kept once as compact node ids.
+
+```cpp
+ethorithm::StopTable table(net, pool_nodes);  // road node per pool position
+table.ensure({0, 4, 9, 12});                   // compute what the first selection needs
+table.ensure_some(8);                          // fill the rest of the pool in the background
+ethorithm::GraphProblem p = table.subproblem("walk", {0, 4, 9, 12});  // costs equal tour_problem's
+std::vector<std::size_t> path = table.route(4, 9);  // node path between pool stops 4 and 9
+```
+
+`RoadNetwork::edge_index(a, b)` names the street edge between two neighbouring nodes (`RoadNetwork::npos` otherwise).
+
+## Baselines, bounds and exact solvers
+
+For symmetric tour problems (`GraphProblem::is_symmetric()`), the library has the classic reference points to compare a swarm against:
+
+```cpp
+#include <ethorithm/ethorithm.hpp>
+namespace eh = ethorithm::heuristics;
+
+ethorithm::Tour t = eh::nearest_neighbour(problem, 0);  // greedy tour
+eh::local_search(problem, t);                           // 2-opt + Or-opt until neither improves
+eh::MultiStart best(problem, 1);
+best.run(64);                                            // "best known": NN, randomised-NN and random restarts
+auto bound = ethorithm::bounds::held_karp_bound(problem, 1000, best.best_length());  // no tour is shorter
+ethorithm::exact::BranchAndBound bnb(problem, best.best_tour());
+while (!bnb.done()) bnb.run(2000);                       // incremental; the caller sets the time budget
+// bnb.best_tour() is proven optimal once done(); bnb.lower_bound() rises while it runs
+```
+
+Held-Karp dynamic programming (`exact::solve_tsp`) stays capped at 18 stops. Branch-and-bound has no size cap but its running time depends on the instance: random 60-stop problems are usually proven in well under a second, while some 150-stop ones are not proven within minutes.
+
 ## Build and test
 
 ```bash
@@ -141,7 +178,7 @@ cmake --build build && cmake --install build
 ```
 
 ```cmake
-find_package(ethorithm 0.3 REQUIRED)
+find_package(ethorithm 0.4 REQUIRED)
 target_link_libraries(my_app PRIVATE ethorithm::ethorithm)
 ```
 
@@ -153,7 +190,7 @@ With `FetchContent`:
 include(FetchContent)
 FetchContent_Declare(ethorithm
   GIT_REPOSITORY https://github.com/fadi-labib/ethorithm.git
-  GIT_TAG v0.3.0)
+  GIT_TAG v0.4.0)
 FetchContent_MakeAvailable(ethorithm)
 target_link_libraries(my_app PRIVATE ethorithm::ethorithm)
 ```
