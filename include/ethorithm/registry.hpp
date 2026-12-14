@@ -11,7 +11,8 @@
 namespace ethorithm {
 
 enum class ProblemKind { Continuous, Graph };
-enum class Family { Evolutionary, Swarm, Ants };
+// Heuristic: classic constructive and local-search methods (baselines for the bio-inspired families).
+enum class Family { Evolutionary, Swarm, Ants, Heuristic };
 
 struct AlgorithmInfo {
   std::string id;

@@ -31,6 +31,7 @@ add_library(ethorithm
   src/optimizer.cpp
   src/algorithms/pso.cpp
   src/algorithms/aco.cpp
+  src/algorithms/nearest_untangle.cpp
   src/registry.cpp
 )
 add_library(ethorithm::ethorithm ALIAS ethorithm)

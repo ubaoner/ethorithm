@@ -146,11 +146,12 @@ INSTANTIATE_TEST_SUITE_P(
     AllAlgorithms, Conformance, ::testing::ValuesIn(algorithms()),
     [](const ::testing::TestParamInfo<AlgorithmInfo>& info) { return info.param.id; });
 
-TEST(Registry, ListsPsoAndAco) {
+TEST(Registry, ListsPsoAcoAndNearestUntangle) {
   auto list = algorithms();
-  ASSERT_EQ(list.size(), 2u);
+  ASSERT_EQ(list.size(), 3u);
   EXPECT_EQ(list[0].id, "pso");
   EXPECT_EQ(list[1].id, "aco");
+  EXPECT_EQ(list[2].id, "nearest_untangle");
 }
 
 TEST(Registry, UnknownIdThrows) {

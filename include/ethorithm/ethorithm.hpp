@@ -20,5 +20,6 @@
 #include "ethorithm/bounds/held_karp_bound.hpp"
 #include "ethorithm/algorithms/pso.hpp"
 #include "ethorithm/algorithms/aco.hpp"
+#include "ethorithm/algorithms/nearest_untangle.hpp"
 
 #endif  // ETHORITHM_ETHORITHM_HPP
