@@ -5,6 +5,8 @@
 #include <limits>
 #include <stdexcept>
 
+#include "detail/tour_search.hpp"
+
 namespace ethorithm {
 
 namespace {
@@ -25,6 +27,8 @@ ParamSchema Aco::schema() const {
        "Pheromone strength each ant lays, divided by the length of its tour."},
       {"initial_pheromone", ParamType::Real, 0.001, 10.0, 1.0,
        "Pheromone level on every edge before the first iteration."},
+      {"local_search", ParamType::Integer, 0, 1, 0,
+       "1: polish each ant's tour with 2-opt + Or-opt before it deposits."},
   };
 }
 
@@ -83,6 +87,9 @@ void Aco::do_initialize(const ResolvedParams& params) {
   beta_ = params.real("beta");
   evaporation_ = params.real("evaporation");
   deposit_ = params.real("deposit");
+  polish_ = params.integer("local_search") == 1;
+  if (polish_ && !p.is_symmetric())
+    throw std::invalid_argument("local_search: the 2-opt polish needs symmetric costs");
   n_ = p.size();
   pheromone_.assign(n_ * n_, params.real("initial_pheromone"));
   tours_.assign(ants_ * n_, 0);
@@ -150,7 +157,8 @@ void Aco::do_step() {
   for (std::size_t a = 0; a < ants_; ++a) {
     const std::size_t start = rng().uniform_index(n_);
     double* choices = explain() ? &explain_choices_[a * (n_ - 1) * n_] : nullptr;
-    const Tour tour = build_tour(start, choices);
+    Tour tour = build_tour(start, choices);
+    if (polish_) detail::local_search(detail::costs_of(p), tour);  // keeps `start` first
     starts_[a] = start;
     std::copy(tour.begin(), tour.end(), tours_.begin() + static_cast<std::ptrdiff_t>(a * n_));
     lengths_[a] = p.tour_length(tour);

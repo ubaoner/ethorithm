@@ -9,7 +9,9 @@
 
 namespace ethorithm {
 
-// Ant Colony Optimization (Ant System) for tour problems.
+// Ant Colony Optimization (Ant System) for tour problems. With the local_search param set to 1, each ant's
+// tour is polished with 2-opt + Or-opt (heuristics::local_search, keeping the ant's start first) before its
+// length counts and it deposits; that needs symmetric costs. With 0 (the default) nothing changes.
 class Aco : public GraphOptimizer {
  public:
   std::string_view id() const override { return "aco"; }
@@ -36,6 +38,7 @@ class Aco : public GraphOptimizer {
   double beta_ = 0.0;
   double evaporation_ = 0.0;
   double deposit_ = 0.0;
+  bool polish_ = false;  // local_search param: 2-opt + Or-opt on each ant's tour before it deposits
   std::vector<double> pheromone_;   // n * n
   std::vector<std::size_t> tours_;  // ants * n
   std::vector<std::size_t> starts_; // ants
