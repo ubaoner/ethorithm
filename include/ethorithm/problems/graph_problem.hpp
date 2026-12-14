@@ -32,6 +32,12 @@ class GraphProblem {
   // Throws std::out_of_range for an invalid index.
   double cost(std::size_t from, std::size_t to) const;
 
+  // The whole cost matrix, n*n row-major (cost(i, j) == costs()[i * n + j]).
+  const std::vector<double>& costs() const { return cost_; }
+
+  // True when cost(i, j) and cost(j, i) agree within a relative tolerance of 1e-9 for every pair.
+  bool is_symmetric() const;
+
   // Closed tour length. Throws std::invalid_argument if tour is not a permutation of [0, n).
   double tour_length(const Tour& tour) const;
 

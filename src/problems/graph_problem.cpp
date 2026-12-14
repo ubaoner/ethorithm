@@ -1,5 +1,6 @@
 #include "ethorithm/problems/graph_problem.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <stdexcept>
 #include <utility>
@@ -56,6 +57,18 @@ double GraphProblem::cost(std::size_t from, std::size_t to) const {
     throw std::out_of_range("cost: city index out of range");
   }
   return cost_[from * n + to];
+}
+
+bool GraphProblem::is_symmetric() const {
+  const std::size_t n = size();
+  for (std::size_t i = 0; i < n; ++i) {
+    for (std::size_t j = i + 1; j < n; ++j) {
+      const double a = cost_[i * n + j];
+      const double b = cost_[j * n + i];
+      if (std::fabs(a - b) > 1e-9 * std::max({std::fabs(a), std::fabs(b), 1.0})) return false;
+    }
+  }
+  return true;
 }
 
 double GraphProblem::tour_length(const Tour& tour) const {

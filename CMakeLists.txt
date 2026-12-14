@@ -24,6 +24,8 @@ add_library(ethorithm
   src/problems/tsp.cpp
   src/problems/road_network.cpp
   src/exact/tsp_exact.cpp
+  src/detail/tour_search.cpp
+  src/heuristics/tsp_heuristics.cpp
   src/optimizer.cpp
   src/algorithms/pso.cpp
   src/algorithms/aco.cpp
@@ -31,6 +33,8 @@ add_library(ethorithm
 )
 add_library(ethorithm::ethorithm ALIAS ethorithm)
 
+# Internal headers (src/detail) are private to the library.
+target_include_directories(ethorithm PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_include_directories(ethorithm PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/include>
