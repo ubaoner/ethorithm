@@ -63,6 +63,25 @@ TEST(BranchAndBound, MatchesProvenBerlin) {
   }
 }
 
+TEST(BranchAndBound, ScaleInvariant) {
+  const double scale = 1e13;
+  for (Seed s = 1; s <= 20; ++s) {
+    const std::size_t n = 12 + (s % 9);  // 12..20
+    const GraphProblem p = tsp::random(n, s + 700);
+    std::vector<double> scaled = p.costs();
+    for (double& c : scaled) c *= scale;
+    const GraphProblem q("scaled", p.points(), scaled);
+    exact::BranchAndBound a(p, identity(n));
+    exact::BranchAndBound b(q, identity(n));
+    a.run(1000000);
+    b.run(1000000);
+    ASSERT_TRUE(a.done()) << "seed " << s;
+    ASSERT_TRUE(b.done()) << "seed " << s;
+    EXPECT_EQ(a.best_tour(), b.best_tour()) << "seed " << s;
+    EXPECT_NEAR(b.best_length() / scale, a.best_length(), 1e-9 * a.best_length()) << "seed " << s;
+  }
+}
+
 TEST(BranchAndBound, IncrementalEqualsOneShot) {
   const GraphProblem p = tsp::random(30, 77);
   exact::BranchAndBound once(p, polished_nn(p));

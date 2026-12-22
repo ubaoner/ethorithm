@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
@@ -7,6 +8,7 @@
 #include <stdexcept>
 #include <vector>
 
+#include "detail/tour_search.hpp"
 #include "ethorithm/bounds/held_karp_bound.hpp"
 #include "ethorithm/exact/tsp_exact.hpp"
 #include "ethorithm/heuristics/tsp_heuristics.hpp"
@@ -61,6 +63,28 @@ TEST(HeldKarpBound, Deterministic) {
   const auto b = bounds::held_karp_bound(p, 300);
   EXPECT_EQ(a.lower_bound, b.lower_bound);
   EXPECT_EQ(a.iterations, b.iterations);
+}
+
+// Forced edges must be in the 1-tree however large the weights are.
+TEST(HeldKarpBound, OneTreeKeepsForcedEdgeAtHugeWeights) {
+  const std::size_t n = 5;
+  std::vector<double> cost(n * n, 1e13);
+  for (std::size_t i = 0; i < n; ++i) cost[i * n + i] = 0.0;
+  for (std::size_t a = 0; a < n; ++a) {
+    for (std::size_t b = a + 1; b < n; ++b) {
+      std::vector<double> c = cost;
+      c[a * n + b] = c[b * n + a] = 3e13;  // the dearest edge
+      detail::Fixings fix(n * n, 0);
+      fix[a * n + b] = fix[b * n + a] = 1;
+      const detail::OneTree tree = detail::one_tree({n, c.data()}, std::vector<double>(n, 0.0), &fix);
+      const bool found = std::any_of(tree.edges.begin(), tree.edges.end(), [&](const auto& e) {
+        return (e.first == a && e.second == b) || (e.first == b && e.second == a);
+      });
+      EXPECT_TRUE(found) << "forced " << a << "-" << b;
+      EXPECT_EQ(tree.edges.size(), n);
+      EXPECT_EQ(tree.cost, 4 * 1e13 + 3e13) << "forced " << a << "-" << b;  // the real weights, exactly
+    }
+  }
 }
 
 TEST(HeldKarpBound, RejectsAsymmetric) {

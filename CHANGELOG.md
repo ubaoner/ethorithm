@@ -4,6 +4,7 @@
 
 - ACO explain recording gains the `explain_raw_tours` channel: each ant's walk before `local_search` polishes it. `explain_choices` describes this walk; pairing it with `tour` was wrong with `local_search` 1.
 - ACO on asymmetric problems deposits pheromone only in the direction each ant walked. Symmetric problems are unchanged.
+- The 1-tree behind `bounds::held_karp_bound` and `exact::BranchAndBound` keeps every forced edge at any cost scale; with costs near 1e12 and above a forced edge could lose to a cheaper one.
 
 ## 0.4.0
 

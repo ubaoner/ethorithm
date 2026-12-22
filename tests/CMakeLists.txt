@@ -11,6 +11,8 @@ file(GLOB ETHORITHM_TEST_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/*
 add_executable(ethorithm_tests ${ETHORITHM_TEST_SOURCES})
 target_link_libraries(ethorithm_tests PRIVATE ethorithm::ethorithm GTest::gtest_main)
 target_include_directories(ethorithm_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+# The 1-tree is internal (src/detail); held_karp_bound_test checks it directly.
+target_include_directories(ethorithm_tests PRIVATE ${PROJECT_SOURCE_DIR}/src)
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
   target_compile_options(ethorithm_tests PRIVATE -Wall -Wextra -Wpedantic)
   if(ETHORITHM_WERROR)

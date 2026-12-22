@@ -141,12 +141,20 @@ std::size_t local_search(Costs m, Tour& t, std::size_t* two_opt_moves, std::size
 
 // ---- 1-trees ----
 
+namespace {
+// Selection key: any forced edge beats any unforced one, whatever the weights; then the smaller weight wins.
+struct Key {
+  bool forced;
+  double w;
+};
+bool operator<(const Key& a, const Key& b) { return a.forced != b.forced ? a.forced : a.w < b.w; }
+}  // namespace
+
 OneTree one_tree(Costs m, const std::vector<double>& pi, const Fixings* fix) {
   const std::size_t n = m.n;
-  const double inf = std::numeric_limits<double>::infinity();
-  // Forced edges get a huge discount in the selection key only, so every minimum tree holds all of them
-  // (they form a forest); the cost adds up the real weights.
-  constexpr double FORCE = 1e12;
+  // Forced edges come first in the selection key, so every minimum tree holds all of them (they form a
+  // forest); the cost adds up the real weights.
+  constexpr Key NONE{false, std::numeric_limits<double>::infinity()};
   auto state = [&](std::size_t i, std::size_t j) -> signed char { return fix ? (*fix)[i * n + j] : 0; };
   auto weight = [&](std::size_t i, std::size_t j) { return m(i, j) + pi[i] + pi[j]; };
 
@@ -154,14 +162,14 @@ OneTree one_tree(Costs m, const std::vector<double>& pi, const Fixings* fix) {
   tree.degree.assign(n, 0);
   tree.edges.reserve(n);
   double cost = 0.0;
-  std::vector<double> key(n, inf);
+  std::vector<Key> key(n, NONE);
   std::vector<double> real(n, 0.0);
   std::vector<std::size_t> parent(n, 0);
   std::vector<char> in(n, 0);
-  key[1] = 0.0;
+  key[1] = {false, 0.0};
   for (std::size_t it = 1; it < n; ++it) {
     std::size_t u = 0;
-    double best = inf;
+    Key best = NONE;
     for (std::size_t v = 1; v < n; ++v) {
       if (!in[v] && key[v] < best) {
         best = key[v];
@@ -181,7 +189,7 @@ OneTree one_tree(Costs m, const std::vector<double>& pi, const Fixings* fix) {
       const signed char s = state(u, v);
       if (s < 0) continue;
       const double w = weight(u, v);
-      const double k = s > 0 ? w - FORCE : w;
+      const Key k{s > 0, w};
       if (k < key[v]) {
         key[v] = k;
         real[v] = w;
@@ -192,12 +200,12 @@ OneTree one_tree(Costs m, const std::vector<double>& pi, const Fixings* fix) {
   // Node 0: its two cheapest allowed edges, forced ones first.
   std::size_t first = 0;
   std::size_t second = 0;
-  double k1 = inf;
-  double k2 = inf;
+  Key k1 = NONE;
+  Key k2 = NONE;
   for (std::size_t j = 1; j < n; ++j) {
     const signed char s = state(0, j);
     if (s < 0) continue;
-    const double k = s > 0 ? weight(0, j) - FORCE : weight(0, j);
+    const Key k{s > 0, weight(0, j)};
     if (k < k1) {
       second = first;
       k2 = k1;
