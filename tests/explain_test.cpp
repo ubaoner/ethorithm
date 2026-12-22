@@ -163,6 +163,11 @@ TEST(Explain, AcoChannelsZeroBeforeFirstStep) {
   const auto dep = need(pop, "explain_deposit");
   EXPECT_EQ(dep.stride, 1u);
   ASSERT_EQ(dep.data.size(), 5u);
+  const auto raw = need(pop, "explain_raw_tours");
+  EXPECT_EQ(raw.scope, ChannelScope::Agent);
+  EXPECT_EQ(raw.stride, 10u);
+  ASSERT_EQ(raw.data.size(), 5u * 10u);
+  for (double v : raw.data) EXPECT_EQ(v, 0.0);
 }
 
 TEST(Explain, AcoChoicesAreDistributions) {
@@ -192,6 +197,56 @@ TEST(Explain, AcoChoicesAreDistributions) {
         EXPECT_GT(row[next], 0.0);
         visited[next] = true;
       }
+    }
+  }
+}
+
+// The probabilities describe the ant's own walk, which local search may rewrite before `tour` is published.
+TEST(Explain, AcoRawToursMatchChoices) {
+  const std::size_t n = 15;
+  const std::size_t ants = 6;
+  for (int polish : {0, 1}) {
+    std::size_t rewritten = 0;
+    for (Seed seed = 1; seed <= 5; ++seed) {
+      Aco aco;
+      aco.set_explain(true);
+      aco.initialize(tsp::random(n, seed), P({{"ant_count", 6}, {"local_search", polish}}), seed);
+      for (int s = 0; s < 3; ++s) {
+        SCOPED_TRACE(testing::Message() << "local_search " << polish << " seed " << seed << " step " << s);
+        aco.step();
+        const auto pop = aco.population();
+        const auto ch = need(pop, "explain_choices");
+        const auto raw = need(pop, "explain_raw_tours");
+        const auto tour = need(pop, "tour").data;
+        EXPECT_EQ(raw.scope, ChannelScope::Agent);
+        EXPECT_EQ(raw.stride, n);
+        ASSERT_EQ(raw.data.size(), ants * n);
+        for (std::size_t a = 0; a < ants; ++a) {
+          std::vector<bool> visited(n, false);
+          visited[static_cast<std::size_t>(raw.data[a * n])] = true;
+          for (std::size_t k = 0; k + 1 < n; ++k) {
+            const double* row = &ch.data[a * ch.stride + k * n];
+            double sum = 0.0;
+            for (std::size_t c = 0; c < n; ++c) {
+              sum += row[c];
+              if (visited[c]) {
+                EXPECT_EQ(row[c], 0.0);
+              }
+            }
+            EXPECT_NEAR(sum, 1.0, 1e-9);
+            const auto next = static_cast<std::size_t>(raw.data[a * n + k + 1]);
+            EXPECT_GT(row[next], 0.0);
+            visited[next] = true;
+          }
+        }
+        if (polish == 0) {
+          EXPECT_EQ(raw.data, tour);
+        }
+        rewritten += raw.data != tour;
+      }
+    }
+    if (polish == 1) {
+      EXPECT_GT(rewritten, 0u);  // otherwise this test would not exercise the polish
     }
   }
 }

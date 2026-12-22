@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- ACO explain recording gains the `explain_raw_tours` channel: each ant's walk before `local_search` polishes it. `explain_choices` describes this walk; pairing it with `tour` was wrong with `local_search` 1.
+
 ## 0.4.0
 
 - Add `StopTable`: walking distances and compact street routes among a fixed pool of stops on a `RoadNetwork`, computed on demand (`ensure`, `ensure_some`) and sliced per selection (`subproblem`, with costs equal to `tour_problem`'s). `RoadNetwork` gains `edge_index`, `edge_count`, `nodes` and `shortest_paths`.

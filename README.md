@@ -87,6 +87,7 @@ Explain recording is opt-in and off by default. With `set_explain(true)` (before
 | `pso` | `explain_clamped` | agent / dimensions | 1.0 if that velocity component hit the speed limit, else 0.0 |
 | `aco` | `explain_choices` | agent / (n-1)*n | Decision k of an ant: probability of each city (0 for visited cities) |
 | `aco` | `explain_deposit` | agent / 1 | Pheromone amount the ant deposits |
+| `aco` | `explain_raw_tours` | agent / n | The ant's own walk, which `explain_choices` describes; differs from `tour` when `local_search` rewrites it |
 
 ```cpp
 ethorithm::Pso pso;

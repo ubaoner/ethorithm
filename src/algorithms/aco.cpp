@@ -59,6 +59,7 @@ Population Aco::population() const {
   if (explain()) {
     pop.channels.push_back({"explain_choices", ChannelScope::Agent, (n_ - 1) * n_, explain_choices_});
     pop.channels.push_back({"explain_deposit", ChannelScope::Agent, 1, explain_deposit_});
+    pop.channels.push_back({"explain_raw_tours", ChannelScope::Agent, n_, explain_raw_tours_});
   }
   return pop;
 }
@@ -67,9 +68,11 @@ void Aco::reset_explain_storage() {
   if (explain()) {
     explain_choices_.assign(ants_ * (n_ - 1) * n_, 0.0);
     explain_deposit_.assign(ants_, 0.0);
+    explain_raw_tours_.assign(ants_ * n_, 0.0);
   } else {
     std::vector<double>().swap(explain_choices_);
     std::vector<double>().swap(explain_deposit_);
+    std::vector<double>().swap(explain_raw_tours_);
   }
 }
 
@@ -158,6 +161,9 @@ void Aco::do_step() {
     const std::size_t start = rng().uniform_index(n_);
     double* choices = explain() ? &explain_choices_[a * (n_ - 1) * n_] : nullptr;
     Tour tour = build_tour(start, choices);
+    // explain_choices describes this walk, not the polished tour published below.
+    if (explain())
+      std::copy(tour.begin(), tour.end(), explain_raw_tours_.begin() + static_cast<std::ptrdiff_t>(a * n_));
     if (polish_) detail::local_search(detail::costs_of(p), tour);  // keeps `start` first
     starts_[a] = start;
     std::copy(tour.begin(), tour.end(), tours_.begin() + static_cast<std::ptrdiff_t>(a * n_));

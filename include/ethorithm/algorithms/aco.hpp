@@ -47,6 +47,7 @@ class Aco : public GraphOptimizer {
   // Explain storage; empty while explain is off.
   std::vector<double> explain_choices_;  // ants * (n-1) * n
   std::vector<double> explain_deposit_;  // ants
+  std::vector<double> explain_raw_tours_;  // ants * n, the walk before local search
 };
 
 }  // namespace ethorithm
