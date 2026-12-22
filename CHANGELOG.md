@@ -3,6 +3,7 @@
 ## Unreleased
 
 - ACO explain recording gains the `explain_raw_tours` channel: each ant's walk before `local_search` polishes it. `explain_choices` describes this walk; pairing it with `tour` was wrong with `local_search` 1.
+- ACO on asymmetric problems deposits pheromone only in the direction each ant walked. Symmetric problems are unchanged.
 
 ## 0.4.0
 

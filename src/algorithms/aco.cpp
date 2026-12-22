@@ -91,7 +91,8 @@ void Aco::do_initialize(const ResolvedParams& params) {
   evaporation_ = params.real("evaporation");
   deposit_ = params.real("deposit");
   polish_ = params.integer("local_search") == 1;
-  if (polish_ && !p.is_symmetric())
+  symmetric_ = p.is_symmetric();
+  if (polish_ && !symmetric_)
     throw std::invalid_argument("local_search: the 2-opt polish needs symmetric costs");
   n_ = p.size();
   pheromone_.assign(n_ * n_, params.real("initial_pheromone"));
@@ -186,7 +187,7 @@ void Aco::do_step() {
       const std::size_t i = tours_[a * n_ + k];
       const std::size_t j = tours_[a * n_ + (k + 1) % n_];
       pheromone_[i * n_ + j] += amount;
-      pheromone_[j * n_ + i] += amount;
+      if (symmetric_) pheromone_[j * n_ + i] += amount;
     }
   }
 }
