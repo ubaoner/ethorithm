@@ -108,6 +108,12 @@ TEST(ExactTsp, EstimateMatchesFormula) {
   EXPECT_GT(exact::estimate(1).steps, 0.0);
 }
 
+TEST(ExactTsp, EstimateStaysFiniteForHugeProblems) {
+  const exact::ExactCost c = exact::estimate(5000);
+  EXPECT_TRUE(std::isfinite(c.steps));
+  EXPECT_TRUE(std::isfinite(c.memory_bytes));
+}
+
 TEST(ExactTsp, N18FinishesQuickly) {
   // Always solve the MAX_EXACT_STOPS boundary; only the timing bound needs an optimized build.
   GraphProblem p = tsp::random(exact::MAX_EXACT_STOPS, 42);

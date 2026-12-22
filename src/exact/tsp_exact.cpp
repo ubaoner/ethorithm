@@ -74,7 +74,8 @@ ExactTour solve_tsp(const GraphProblem& problem) {
 }
 
 ExactCost estimate(std::size_t n) {
-  const std::size_t clamped = std::min<std::size_t>(n, 2000);
+  // An order-of-magnitude estimate; the clamp keeps n^2 * 2^n inside the range of a double.
+  const std::size_t clamped = std::min<std::size_t>(n, 1000);
   const double dn = static_cast<double>(clamped);
   const double pow2 = std::ldexp(1.0, static_cast<int>(clamped));
   return {dn * dn * pow2, dn * pow2 * static_cast<double>(sizeof(double))};

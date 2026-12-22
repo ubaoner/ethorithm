@@ -133,6 +133,23 @@ TEST(Pso, ReinitializeEqualsFresh) {
   EXPECT_EQ(reused.best().fitness, fresh.best().fitness);
 }
 
+TEST(Pso, InitialVelocityWithinLimit) {
+  const double vfrac = 0.01;
+  const auto problem = benchmarks::rastrigin();
+  Params p;
+  p.set("max_velocity_fraction", vfrac);
+  for (Seed seed = 1; seed <= 5; ++seed) {
+    Pso pso;
+    pso.initialize(problem, p, seed);
+    const Population pop = pso.population();
+    const auto& velocity = pop.channel("velocity")->data;
+    for (std::size_t k = 0; k < velocity.size(); ++k) {
+      const std::size_t d = k % pop.dimensions;
+      EXPECT_LE(std::fabs(velocity[k]), vfrac * (problem.upper()[d] - problem.lower()[d]));
+    }
+  }
+}
+
 TEST(Pso, MinimumParamsRunFinite) {
   Pso pso;
   Params p;

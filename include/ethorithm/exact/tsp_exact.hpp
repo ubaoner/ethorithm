@@ -27,7 +27,8 @@ struct ExactCost {
 };
 
 // Textbook upper bound for UI explanations (the solver itself allocates about (n-1) * 2^(n-1)
-// doubles plus one byte each for parents). Valid for any n >= 1; n is clamped to 2000.
+// doubles plus one byte each for parents). Valid for any n >= 1; n is clamped to 1000 so the
+// result stays finite. Read it as an order of magnitude.
 ExactCost estimate(std::size_t n);
 
 }  // namespace exact

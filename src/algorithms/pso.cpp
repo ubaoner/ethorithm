@@ -1,5 +1,6 @@
 #include "ethorithm/algorithms/pso.hpp"
 
+#include <algorithm>
 #include <limits>
 #include <stdexcept>
 
@@ -87,7 +88,8 @@ void Pso::do_initialize(const ResolvedParams& params) {
     for (std::size_t d = 0; d < dims_; ++d) {
       const double range = p.upper()[d] - p.lower()[d];
       positions_[i * dims_ + d] = rng().uniform(p.lower()[d], p.upper()[d]);
-      velocities_[i * dims_ + d] = rng().uniform(-0.1 * range, 0.1 * range);
+      const double v0 = std::min(0.1 * range, max_velocity_[d]);
+      velocities_[i * dims_ + d] = rng().uniform(-v0, v0);
     }
   }
 
