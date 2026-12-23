@@ -1,6 +1,7 @@
 import os
 from collections.abc import Callable
-from typing import Any, Literal, NamedTuple, NoReturn, SupportsFloat, SupportsIndex, TypedDict
+from dataclasses import dataclass
+from typing import Any, Literal, NoReturn, SupportsFloat, SupportsIndex, TypedDict
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -54,7 +55,8 @@ class _Population(TypedDict):
     - Any other channel shared by all agents has shape (k,).
     """
 
-class ExactResult(NamedTuple):
+@dataclass(frozen=True, eq=False)
+class ExactResult:
     tour: NDArray[np.int64]
     """Stop indices, starting with 0."""
     length: float

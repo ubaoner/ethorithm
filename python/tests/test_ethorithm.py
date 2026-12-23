@@ -1,4 +1,5 @@
 import contextlib
+import dataclasses
 import gc
 import importlib.metadata
 import io
@@ -403,6 +404,28 @@ def test_set_explain():
         optimizer.set_explain("no")
 
 
+@pytest.mark.skipif(sys.platform != "linux", reason="needs a memory limit")
+def test_set_explain_out_of_memory():
+    result = run_script("""
+    import resource
+    import ethorithm
+
+    ants = ethorithm.make("aco")
+    ants.initialize(ethorithm.random_tour(1500, 1), 1)  # recording takes 360 MB
+    ants.step()
+    with open("/proc/self/statm") as statm:
+        used = int(statm.read().split()[0]) * resource.getpagesize()
+    resource.setrlimit(resource.RLIMIT_AS, (used + 100 * 2**20, resource.RLIM_INFINITY))
+    try:
+        ants.set_explain(True)
+    except MemoryError:
+        ants.step()
+        print(ants.iteration, sorted(ants.population()["channels"]))
+    """)
+    assert_quiet_success(result)
+    assert result.stdout == "2 ['pheromone', 'tour']\n"
+
+
 # ---- Runs ----
 
 
@@ -685,11 +708,12 @@ def test_ctrl_c_stops_a_long_step():
 def test_ctrl_c_stops_the_exact_solver():
     script = CTRL_C + """
     try:
-        ethorithm.solve_exact(ethorithm.random_tour(150, 1), 10**9)
+        ethorithm.solve_exact(ethorithm.random_tour(200, 1), 10**9)
     except KeyboardInterrupt:
         print("stopped")
     """
-    result = run_script(script)
+    # The search itself takes longer than this. Were it to end first, the late Ctrl-C would look like a success.
+    result = run_script(script, timeout=15)
     assert_quiet_success(result)
     assert result.stdout == "stopped\n"
 
@@ -904,11 +928,19 @@ def test_best_position():
 def test_exact_result():
     problem = ethorithm.random_tour(12, 1)
     result = ethorithm.solve_exact(problem)
-    tour, length, proven = result
-    assert proven is result.proven is True
-    assert length == pytest.approx(problem.costs[tour, np.roll(tour, -1)].sum())
-    assert ethorithm.solve_exact(problem, INF).length == length
+    assert isinstance(result, ethorithm.ExactResult)
+    assert result.proven is True
+    assert result.length == pytest.approx(problem.costs[result.tour, np.roll(result.tour, -1)].sum())
+    assert ethorithm.solve_exact(problem, INF).length == result.length
     assert ethorithm.solve_exact(problem, 0).proven is False
+
+
+def test_exact_result_is_a_frozen_dataclass():
+    result = ethorithm.solve_exact(ethorithm.random_tour(5, 1))
+    assert [field.name for field in dataclasses.fields(result)] == ["tour", "length", "proven"]
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        result.length = 0
+    assert result == result and result != ethorithm.solve_exact(ethorithm.random_tour(5, 1))
 
 
 def test_exact_checks_its_arguments():

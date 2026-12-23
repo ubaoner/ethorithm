@@ -1,7 +1,7 @@
 """Nature-inspired optimisation you can look inside, step by step."""
 
 import os
-from typing import NamedTuple
+from dataclasses import dataclass
 
 import numpy
 
@@ -30,7 +30,8 @@ __all__ = [
 ]
 
 
-class ExactResult(NamedTuple):
+@dataclass(frozen=True, eq=False)  # comparing the tours would give an array, not a bool
+class ExactResult:
     """The best tour found, its length, and whether no tour can be shorter."""
 
     tour: numpy.ndarray

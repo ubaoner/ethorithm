@@ -71,6 +71,10 @@ class Parker {
 // noexcept function, and release Python objects while the main thread frees them. So the unwinding stops here, and the
 // thread sleeps until the process is gone, which is what Python 3.14 does itself. Elsewhere such a thread ends without
 // unwinding. `call` must own nothing that needs the lock.
+//
+// Two limits. Other code that runs inside a call of ours, such as a finalizer the garbage collector starts, may ask for
+// the lock where nothing is wrapped; a thread ended there still unwinds without it. And in a program that embeds
+// Python before 3.14, a thread of the program itself that is parked here never returns, although the process goes on.
 template <class Call>
 auto or_park(Call call) {
   Parker parker;
@@ -427,12 +431,7 @@ class PyOptimizer {
   void set_explain(py::handle on) {
     if (!PyBool_Check(on.ptr())) throw py::type_error("on must be a bool, not " + type_name(on));
     const Use use(*this);
-    try {
-      base().set_explain(on.ptr() == Py_True);
-    } catch (...) {
-      base().set_explain(false);  // out of memory: do not step with half of the storage
-      throw;
-    }
+    base().set_explain(on.ptr() == Py_True);
   }
 
   py::list schema() const {
