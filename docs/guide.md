@@ -51,7 +51,7 @@ const ethorithm::Channel* velocity = pop.channel("velocity");
 
 ## Explain recording
 
-Explain recording is opt-in and off by default. With `set_explain(true)` (before or after `initialize`), `population()` adds `explain_*` channels showing the numbers behind the most recent step. It never changes the random sequence or the results, and uses no memory while off. `nearest_untangle` has no explain channels. `ga` needs no recording: `population()` always carries the channels listed for it here.
+Explain recording is opt-in and off by default. With `set_explain(true)` (before or after `initialize`), `population()` adds `explain_*` channels showing the numbers behind the most recent step. It never changes the random sequence or the results, and uses no memory while off. `nearest_untangle` has no explain channels. `ga` and `abc` need no recording: `population()` always carries the channels listed for them here.
 
 | Algorithm | Channel | Scope / stride | Meaning |
 |-----------|---------|----------------|---------|
@@ -70,6 +70,10 @@ Explain recording is opt-in and off by default. With `set_explain(true)` (before
 | `ga` | `parents` | agent / 2 | Rows of both parents in the population before the step; an elite points to itself |
 | `ga` | `crossover_point` | agent / 1 | Index of the first bit from the second parent; 0 means a copy of the first |
 | `ga` | `mutated_bits` | agent / bits | 1.0 if mutation flipped that bit, else 0.0 |
+| `abc` | `source_index` | agent / 1 | The food source the bee last worked on |
+| `abc` | `food_positions` | global / F * dimensions | The points of the F = `food_sources` sources, source after source |
+| `abc` | `food_fitness` | global / F | Objective value of each source, lower is better; not the weight onlookers choose by |
+| `abc` | `trials` | global / F | Failed moves of each source since it last improved or was abandoned |
 
 ```cpp
 ethorithm::Pso pso;
@@ -83,6 +87,8 @@ const auto* social = pop.channel("explain_social");
 Once explain is on and the optimizer is initialized, all its `explain_*` channels exist. These are zero-filled until the next step, also when you switch explain on in the middle of a run.
 
 To draw where the children of `ga` come from, keep the snapshot from before the step, because `parents` refers to its rows. Or read `population()` in an observer when `evaluate` starts: until `replacement` has run, `chromosome`, positions, fitness and roles are still the old population's, while the other three channels already describe the children. The new roles appear only after `replacement`. Use them to find the elites: an agent that points to itself need not be one, because a child can have the same parent twice, and that parent can be its own row. Before the first step, every agent points to itself.
+
+In `abc`, the agents are the bees and the food sources are in the global channels. Rows 0 to F-1 are the employed bees, each on its own source, and rows F to 2F-1 the onlookers. A bee's position is the point it last tried, which its source took over only if it was better. The channels are up to date at the start of every phase. When a source has been abandoned, the bee in its row has the role `scout` until the next step's `employed` phase has run, and stands on the source's new, random point.
 
 `explain_choices` is by far the largest channel: ants * (n-1) * n doubles of 8 bytes. With 20 ants and 1,000 stops that is 20 * 999 * 1,000 * 8 bytes, about 160 MB, and every `population()` snapshot copies it.
 

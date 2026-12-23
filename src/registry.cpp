@@ -3,6 +3,7 @@
 #include <stdexcept>
 #include <string>
 
+#include "ethorithm/algorithms/abc.hpp"
 #include "ethorithm/algorithms/aco.hpp"
 #include "ethorithm/algorithms/ga.hpp"
 #include "ethorithm/algorithms/mmas.hpp"
@@ -18,12 +19,14 @@ std::vector<AlgorithmInfo> algorithms() {
       {"nearest_untangle", "Nearest Neighbour + Local Search", Family::Heuristic, ProblemKind::Graph},
       {"mmas", "MAX-MIN Ant System", Family::Ants, ProblemKind::Graph},
       {"ga", "Genetic Algorithm", Family::Evolutionary, ProblemKind::Continuous},
+      {"abc", "Artificial Bee Colony", Family::Swarm, ProblemKind::Continuous},
   };
 }
 
 std::unique_ptr<ContinuousOptimizer> make_continuous(std::string_view id) {
   if (id == "pso") return std::make_unique<Pso>();
   if (id == "ga") return std::make_unique<Ga>();
+  if (id == "abc") return std::make_unique<Abc>();
   for (const auto& a : algorithms()) {
     if (a.id == id) {
       throw std::invalid_argument("registry: algorithm '" + std::string(id) +

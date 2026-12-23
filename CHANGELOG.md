@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Add the `ga` optimizer (`Family::Evolutionary`): a genetic algorithm for continuous problems, with binary chromosomes, tournament selection, single-point crossover, bit-flip mutation and elitism. The channels `chromosome`, `parents`, `crossover_point` and `mutated_bits` show how each individual came about; they are published with or without explain recording. A NaN objective value counts as infinity.
+- Add the `abc` optimizer (`Family::Swarm`): Artificial Bee Colony for continuous problems, with employed bees, onlookers that prefer better food sources, and a scout that replaces a source after more than `limit` failed moves. The channels `source_index`, `food_positions`, `food_fitness` and `trials` show the sources and which one each bee worked on; they are published with or without explain recording. A NaN objective value counts as infinity.
 - A `pso` particle whose first objective value is NaN takes its first finite value as its personal best. It kept its starting point forever. Runs without NaN are unchanged.
 
 ## 0.5.0

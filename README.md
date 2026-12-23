@@ -49,10 +49,9 @@ It is not the fastest solver. For the fastest solver on large tours, use a dedic
 | `nearest_untangle` | Nearest Neighbour + Local Search | Heuristic | Graph (TSP) |
 | `mmas` | MAX-MIN Ant System | Ants | Graph (TSP) |
 | `ga` | Genetic Algorithm | Evolutionary | Continuous |
+| `abc` | Artificial Bee Colony | Swarm | Continuous |
 
 ACO's `local_search` parameter (0 or 1, default 0) polishes each ant's tour with 2-opt + Or-opt before it deposits ("ants + 2-opt polish"). On larger maps with evenly spread stops, add `neighbour_count` (such as 10; default 0) to polish faster by only joining stops to their nearest ones. If many stops lie close together in groups, keep 0 or [choose the count with care](docs/guide.md#baselines-bounds-and-exact-solvers). `mmas` has the same two parameters. `nearest_untangle` is the classic baseline as a steppable optimizer: the nearest-neighbour tour, then up to `moves_per_iteration` improving moves per iteration (default 1) until none is left. The polish and `nearest_untangle` need symmetric costs.
-
-Artificial Bee Colony is next on the roadmap.
 
 ## How good are the tours?
 
