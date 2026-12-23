@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The tests read damaged TSPLIB files, made from a fixed seed. `ETHORITHM_BUILD_FUZZ` (default off, Clang only) builds a libFuzzer target for the reader.
 - `aco` and `mmas` run faster, most of all without `local_search` and with the default `alpha` of 1: how strongly distance attracts the ants is computed once per `initialize`, not again at every step. Results are unchanged, to the last bit.
 
 ## 0.7.0

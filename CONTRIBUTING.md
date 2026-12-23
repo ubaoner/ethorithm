@@ -12,6 +12,17 @@ ctest --test-dir build --output-on-failure --no-tests=error
 
 Some timing tests are reported as skipped unless you set `ETHORITHM_PERF_TESTS=1`.
 
+### Fuzzing the TSPLIB reader
+
+The tests already feed the reader damaged files from a fixed seed (`tests/tsplib_damage_test.cpp`). To search further with libFuzzer, which needs Clang and runs until you stop it (here for 60 seconds):
+
+```bash
+cmake -S . -B build-fuzz -G Ninja -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=RelWithDebInfo -DETHORITHM_BUILD_FUZZ=ON -DETHORITHM_BUILD_TESTS=OFF -DETHORITHM_BUILD_EXAMPLES=OFF
+cmake --build build-fuzz
+mkdir -p build-fuzz/corpus
+./build-fuzz/fuzz/tsplib_fuzz -dict=fuzz/tsplib.dict -max_total_time=60 build-fuzz/corpus
+```
+
 ### Python package
 
 The tests of the [Python package](python/README.md) run against the installed package, so install it again after every change. From the repository root:

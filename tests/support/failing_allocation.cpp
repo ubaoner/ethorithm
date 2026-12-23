@@ -6,6 +6,7 @@
 
 namespace ethorithm::testing {
 int allocations_before_failure = -1;
+std::size_t largest_allocation = 0;
 }
 
 // Replaces the allocation functions of the whole test program. In a file of its own: inlined into a test, GCC takes
@@ -13,6 +14,7 @@ int allocations_before_failure = -1;
 void* operator new(std::size_t size) {
   int& left = ethorithm::testing::allocations_before_failure;
   if (left >= 0 && left-- == 0) throw std::bad_alloc();
+  if (size > ethorithm::testing::largest_allocation) ethorithm::testing::largest_allocation = size;
   if (void* memory = std::malloc(size == 0 ? 1 : size)) return memory;
   throw std::bad_alloc();
 }
