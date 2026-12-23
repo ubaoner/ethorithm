@@ -1,6 +1,6 @@
 import os
 from collections.abc import Callable
-from typing import Any, Literal, NamedTuple, SupportsFloat, SupportsIndex, TypedDict
+from typing import Any, Literal, NamedTuple, NoReturn, SupportsFloat, SupportsIndex, TypedDict
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -109,6 +109,8 @@ class Optimizer:
     RuntimeError.
     """
 
+    def __init__(self, use_make_instead: NoReturn, /) -> None:
+        """Raises TypeError. No argument fits, so type checkers reject every direct call."""
     def initialize(
         self, problem: GraphProblem | ContinuousProblem, seed: SupportsIndex, **params: SupportsFloat | SupportsIndex
     ) -> None:
@@ -153,7 +155,7 @@ def random_tour(n: SupportsIndex, seed: SupportsIndex) -> GraphProblem:
     """n random stops in a 10 x 10 square, 3 to 20000."""
 
 def load_tsplib(path: str | os.PathLike[str]) -> GraphProblem:
-    """Read a map in the TSPLIB format.
+    """Read a map in the TSPLIB format. Bytes of its name that are not UTF-8 are replaced.
 
     OSError if the file cannot be opened (FileNotFoundError if it is missing), ValueError with the line if it is
     damaged or unsupported.

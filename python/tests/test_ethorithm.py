@@ -1,4 +1,3 @@
-import _thread
 import contextlib
 import gc
 import importlib.metadata
@@ -7,6 +6,9 @@ import math
 import pathlib
 import re
 import signal
+import subprocess
+import sys
+import textwrap
 import threading
 import time
 import weakref
@@ -610,38 +612,61 @@ def test_two_optimizers_in_parallel_match_one_after_the_other():
     assert parallel == serial
 
 
-@contextlib.contextmanager
-def ctrl_c_after(seconds):
-    timer = threading.Timer(seconds, _thread.interrupt_main)
-    timer.start()
-    try:
-        yield
-    finally:
-        timer.join()
+def run_script(code, timeout=60):
+    """Run code in a new process: a hang fails the test instead of stopping the whole run."""
+    code = textwrap.dedent(code)
+    return subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=timeout)
+
+
+def assert_quiet_success(result):
+    assert (result.returncode, result.stderr) == (0, "")
+
+
+CTRL_C = """
+    import _thread, signal, threading, time
+    import ethorithm
+
+    signal.signal(signal.SIGINT, signal.default_int_handler)  # it may be ignored in the parent process
+    threading.Timer(0.3, _thread.interrupt_main).start()
+"""
 
 
 def test_ctrl_c_stops_a_long_step():
-    optimizer = ready("aco")
-    start = time.monotonic()
-    with pytest.raises(KeyboardInterrupt), ctrl_c_after(0.3):
+    script = CTRL_C + """
+    optimizer = ethorithm.make("aco")
+    optimizer.initialize(ethorithm.random_tour(12, 1), 1)
+    try:
         optimizer.step(10**12)
-    assert time.monotonic() - start < 10
-    done = optimizer.iteration
-    assert done > 0
-    optimizer.step()  # only whole steps ran, so the run can go on
-    assert optimizer.iteration == done + 1
+    except KeyboardInterrupt:
+        done = optimizer.iteration
+        assert done > 0
+        optimizer.step()  # only whole steps ran, so the run can go on
+        assert optimizer.iteration == done + 1
+        print("stopped")
+    """
+    result = run_script(script)
+    assert_quiet_success(result)
+    assert result.stdout == "stopped\n"
 
 
 def test_ctrl_c_stops_the_exact_solver():
-    problem = ethorithm.random_tour(150, 1)
-    start = time.monotonic()
-    with pytest.raises(KeyboardInterrupt), ctrl_c_after(0.3):
-        ethorithm.solve_exact(problem, 60)
-    assert time.monotonic() - start < 10
+    script = CTRL_C + """
+    try:
+        ethorithm.solve_exact(ethorithm.random_tour(150, 1), 10**9)
+    except KeyboardInterrupt:
+        print("stopped")
+    """
+    result = run_script(script)
+    assert_quiet_success(result)
+    assert result.stdout == "stopped\n"
 
 
 @pytest.mark.skipif(not hasattr(signal, "setitimer"), reason="needs a signal timer")
 def test_signals_arrive_when_the_objective_is_not_python_code():
+    result = run_script("""
+    import math, signal
+    import ethorithm
+
     class Alarm(Exception):
         pass
 
@@ -649,15 +674,130 @@ def test_signals_arrive_when_the_objective_is_not_python_code():
         raise Alarm
 
     optimizer = ethorithm.make("pso")
-    optimizer.initialize(bowl(math.fsum), 1)
-    previous = signal.signal(signal.SIGALRM, ring)
+    optimizer.initialize(ethorithm.ContinuousProblem([-5, -5], [5, 5], math.fsum), 1)
+    signal.signal(signal.SIGALRM, ring)
     signal.setitimer(signal.ITIMER_REAL, 0.2)
     try:
-        with pytest.raises(Alarm):
-            optimizer.step(10**12)
-    finally:
-        signal.setitimer(signal.ITIMER_REAL, 0)
-        signal.signal(signal.SIGALRM, previous)
+        optimizer.step(10**12)
+    except Alarm:
+        print("stopped")
+    """)
+    assert_quiet_success(result)
+    assert result.stdout == "stopped\n"
+
+
+# ---- Shutdown ----
+
+DAEMON_WORK = {
+    "step": """
+        ants = ethorithm.make("aco")
+        ants.initialize(ethorithm.random_tour(12, 1), 1)
+        running.set()
+        ants.step(10**12)
+    """,
+    "solve_exact": """
+        problem = ethorithm.random_tour(150, 1)
+        running.set()
+        ethorithm.solve_exact(problem, 10**9)
+    """,
+    "population": """
+        ants = ethorithm.make("aco")
+        ants.initialize(ethorithm.random_tour(400, 1), 1)
+        running.set()
+        while True:
+            ants.population()
+    """,
+    "arrays": """
+        costs = numpy.ones((500000, 3), dtype="float32")  # converting it lets go of the lock
+        running.set()
+        while True:
+            try:
+                ethorithm.GraphProblem([[0, 0], [1, 0], [0, 1]], costs)
+            except ValueError:
+                pass
+    """,
+    "objective in step": """
+        swarm = ethorithm.make("pso")
+        swarm.initialize(ethorithm.ContinuousProblem([0], [1], slow), 1, population_size=2)
+        running.set()
+        swarm.step(10**12)
+    """,
+    "objective in initialize": """
+        running.set()
+        swarm = ethorithm.make("pso")
+        swarm.initialize(ethorithm.ContinuousProblem([0], [1], slow), 1, population_size=1000)
+    """,
+}
+
+
+@pytest.mark.parametrize("work", DAEMON_WORK)
+def test_exit_while_a_daemon_thread_is_busy(work):
+    # Python before 3.14 ends a daemon thread that asks for the interpreter lock during shutdown. Linger lets go of the
+    # lock at that time, so that the thread always gets to ask. It hangs on sys, which is cleared last.
+    script = """
+    import os, sys, threading, time
+    import ethorithm, numpy
+
+    running = threading.Event()
+
+    def slow(x):
+        time.sleep(0.01)
+        return x[0]
+
+    class Linger:
+        def __del__(self, sleep=time.sleep, write=os.write):
+            sleep(0.3)
+            write(1, b"lingered\\n")
+
+    sys.linger = Linger()
+
+    def work():
+    """ + DAEMON_WORK[work] + """
+    threading.Thread(target=work, daemon=True).start()
+    running.wait()
+    time.sleep(0.1)
+    print("end", flush=True)
+    """
+    result = run_script(script)
+    assert_quiet_success(result)
+    assert result.stdout == "end\nlingered\n"
+
+
+def test_exit_handlers_and_finalizers_may_use_the_library():
+    # The first handler runs last, after the package's import could have registered any of its own.
+    result = run_script("""
+    import atexit, threading
+
+    def last():
+        stop.set()
+        worker.join()
+        ants.step(5)
+        print("last", ants.iteration > 5, ethorithm.solve_exact(problem).proven)
+
+    atexit.register(last)
+    import ethorithm
+
+    problem = ethorithm.random_tour(12, 1)
+    ants = ethorithm.make("aco")
+    ants.initialize(problem, 1)
+    stop = threading.Event()
+
+    def work():
+        while not stop.is_set():
+            ants.step(5)
+
+    class Finalizer:
+        def __del__(self, swarm=ethorithm.make("aco"), problem=problem, print=print):
+            swarm.initialize(problem, 1)
+            swarm.step(3)
+            print("finalizer", swarm.iteration)
+
+    finalizer = Finalizer()
+    worker = threading.Thread(target=work, daemon=True)
+    worker.start()
+    """)
+    assert_quiet_success(result)
+    assert result.stdout == "last True True\nfinalizer 3\n"
 
 
 # ---- Population ----
@@ -783,3 +923,15 @@ def test_load_tsplib_errors(tmp_path):
         ethorithm.load_tsplib(damaged)
     with pytest.raises(TypeError):
         ethorithm.load_tsplib(3)
+
+
+def test_tsplib_text_that_is_not_utf8(tmp_path):
+    path = tmp_path / "latin1.tsp"
+    latin1 = SQUARE_TSP.replace("square", "gr\u00fcn").encode("latin-1")
+    path.write_bytes(latin1)
+    assert ethorithm.load_tsplib(path).name == "gr\ufffdn"
+    for text in (b"3 3 4", b"TYPE: TSP", b"EUC_2D"):
+        path.write_bytes(latin1.replace(text, b"gr\xfcn"))
+        with pytest.raises(ValueError, match=r"latin1\.tsp.*gr\?n") as caught:
+            ethorithm.load_tsplib(path)
+        assert type(caught.value) is ValueError

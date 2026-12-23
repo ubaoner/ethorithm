@@ -10,11 +10,14 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <exception>
 #include <memory>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <thread>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -41,6 +44,67 @@ std::string type_name(py::handle value) { return py::cast<std::string>(py::type:
 void check_signals() {
   if (PyErr_CheckSignals() != 0) throw py::error_already_set();
 }
+
+// ---- Interpreter lock ----
+
+// Sleeps forever when it is destroyed while its thread is being ended; see or_park().
+class Parker {
+ public:
+  Parker() = default;
+  ~Parker() {
+    // Neither a normal end nor an exception, which would count as one more.
+    if (!finished && std::uncaught_exceptions() == exceptions_) {
+      for (;;) std::this_thread::sleep_for(std::chrono::hours(24));
+    }
+  }
+  Parker(const Parker&) = delete;
+  Parker& operator=(const Parker&) = delete;
+
+  bool finished = false;
+
+ private:
+  int exceptions_ = std::uncaught_exceptions();
+};
+
+// Runs a call that may ask for the interpreter lock. While Python shuts down, versions before 3.14 end any other thread
+// that asks. On Linux that unwinds the C++ stack like an exception, but without the lock: it would abort at the first
+// noexcept function, and release Python objects while the main thread frees them. So the unwinding stops here, and the
+// thread sleeps until the process is gone, which is what Python 3.14 does itself. Elsewhere such a thread ends without
+// unwinding. `call` must own nothing that needs the lock.
+template <class Call>
+auto or_park(Call call) {
+  Parker parker;
+  if constexpr (std::is_void_v<decltype(call())>) {
+    call();
+    parker.finished = true;
+  } else {
+    auto result = call();
+    parker.finished = true;
+    return result;
+  }
+}
+
+// Calls Python code, or C code that may let go of the lock on the way, as NumPy does for arrays.
+template <class... Args>
+py::object call_python(py::handle function, const Args&... args) {
+  PyObject* result = or_park([&] { return PyObject_CallFunctionObjArgs(function.ptr(), args.ptr()..., nullptr); });
+  if (result == nullptr) throw py::error_already_set();
+  return py::reinterpret_steal<py::object>(result);
+}
+
+// Lets other Python threads run while it exists. Unlike py::gil_scoped_release, it survives a shutdown of Python.
+class Unlocked {
+ public:
+  Unlocked() : thread_(PyEval_SaveThread()) {}
+  ~Unlocked() {
+    or_park([this] { PyEval_RestoreThread(thread_); });
+  }
+  Unlocked(const Unlocked&) = delete;
+  Unlocked& operator=(const Unlocked&) = delete;
+
+ private:
+  PyThreadState* thread_;
+};
 
 // ---- Arguments ----
 
@@ -92,7 +156,7 @@ double as_double(py::handle value, const std::string& what) {
       }
     }
   }
-  const double number = PyFloat_AsDouble(value.ptr());
+  const double number = or_park([value] { return PyFloat_AsDouble(value.ptr()); });
   if (number == -1.0 && PyErr_Occurred()) {
     py::error_already_set error;
     if (error.matches(PyExc_TypeError)) {
@@ -110,12 +174,12 @@ using DoubleArray = py::array_t<double, py::array::c_style | py::array::forcecas
 DoubleArray as_array(py::handle value, const std::string& name) {
   const auto numpy = py::module_::import("numpy");
   // asarray() would drop the mask and keep the values under it.
-  if (py::cast<bool>(numpy.attr("ma").attr("is_masked")(value))) {
+  if (py::cast<bool>(call_python(numpy.attr("ma").attr("is_masked"), value))) {
     throw py::value_error(name + " must not have masked values");
   }
   py::array array;
   try {
-    array = numpy.attr("asarray")(value);
+    array = call_python(numpy.attr("asarray"), value);
   } catch (py::error_already_set& error) {
     // Rows of different lengths, for example.
     if (error.matches(PyExc_ValueError)) raise_from(error, PyExc_ValueError, name + " is not a regular array");
@@ -126,7 +190,7 @@ DoubleArray as_array(py::handle value, const std::string& name) {
   if (std::string("iuf").find(array.dtype().kind()) == std::string::npos) {
     throw py::type_error(name + " must hold real numbers, not " + py::cast<std::string>(py::str(array.dtype())));
   }
-  auto doubles = DoubleArray::ensure(array);
+  auto doubles = or_park([&] { return DoubleArray::ensure(array); });
   if (!doubles) throw py::error_already_set();
   for (py::ssize_t i = 0; i < doubles.size(); ++i) {
     if (!std::isfinite(doubles.data()[i])) throw py::value_error(name + " must hold finite numbers");
@@ -158,7 +222,11 @@ T& as(py::handle value, const std::string& what) {
 // ---- Results: always copies ----
 
 py::array_t<double> to_array(const std::vector<double>& data, std::vector<std::size_t> shape) {
-  return py::array_t<double>(std::move(shape), data.data());
+  // NumPy's own copy would let go of the interpreter lock for a moment too short for a waiting thread to get it. In a
+  // loop over population(), that keeps the thread waiting for seconds.
+  py::array_t<double> out(std::move(shape));
+  std::copy(data.begin(), data.end(), out.mutable_data());
+  return out;
 }
 
 template <class T>
@@ -225,6 +293,14 @@ et::GraphProblem random_tour(py::handle n, py::handle seed) {
   return et::tsp::random(static_cast<std::size_t>(stops), seed_value);
 }
 
+// The name may come from a file in another encoding than UTF-8.
+py::str graph_name(py::handle self) {
+  const std::string& name = as<et::GraphProblem>(self, "self").name();
+  PyObject* decoded = PyUnicode_DecodeUTF8(name.data(), static_cast<Py_ssize_t>(name.size()), "replace");
+  if (decoded == nullptr) throw py::error_already_set();
+  return py::reinterpret_steal<py::str>(decoded);
+}
+
 et::GraphProblem read_tsplib(const py::bytes& data) {
   std::istringstream in{std::string(data)};
   return et::tsplib::read(in);
@@ -259,7 +335,8 @@ class PyContinuousProblem {
  private:
   double call(const std::vector<double>& x) const {
     if (!objective_) throw std::logic_error("the problem was already freed");
-    return as_double(objective_(to_array(x, {x.size()})), "the objective's result");
+    const py::object argument = to_array(x, {x.size()});
+    return as_double(call_python(objective_, argument), "the objective's result");
   }
 
   py::object objective_;
@@ -336,7 +413,7 @@ class PyOptimizer {
     }
     while (left > 0) {
       {
-        const py::gil_scoped_release release;
+        const Unlocked unlocked;
         const auto until = Clock::now() + SLICE;
         do {
           graph_->step();
@@ -398,8 +475,12 @@ class PyOptimizer {
     py::dict out;
     out["positions"] = to_array(pop.positions, {agents, pop.dimensions});
     out["fitness"] = to_array(pop.fitness, {agents});
-    out["roles"] =
-        py::module_::import("numpy").attr("array")(pop.role_names).attr("take")(to_indices(pop.roles));
+    std::size_t longest = 1;
+    for (const std::string& name : pop.role_names) longest = std::max(longest, name.size());
+    const py::dtype text("U" + std::to_string(longest));  // the same type whichever roles are taken
+    py::list roles;
+    for (const std::uint8_t role : pop.roles) roles.append(pop.role_names.at(role));
+    out["roles"] = call_python(py::module_::import("numpy").attr("array"), roles, text);
     out["role_names"] = pop.role_names;
     out["channels"] = channels;
     return out;
@@ -515,7 +596,7 @@ py::tuple solve_exact(py::handle problem, py::handle max_seconds) {
 
   std::optional<et::exact::BranchAndBound> solver;
   {
-    const py::gil_scoped_release release;
+    const Unlocked unlocked;
     // A good first tour makes the search faster, and is the answer when the time runs out early.
     et::Tour tour = et::heuristics::nearest_neighbour(map);
     et::heuristics::local_search(map, et::heuristics::NeighbourLists(map), tour);
@@ -526,7 +607,7 @@ py::tuple solve_exact(py::handle problem, py::handle max_seconds) {
   while (!solver->done() && elapsed() < seconds) {
     const auto slice_start = Clock::now();
     {
-      const py::gil_scoped_release release;
+      const Unlocked unlocked;
       solver->run(nodes);
     }
     check_signals();
@@ -545,7 +626,7 @@ PYBIND11_MODULE(_core, m) {
       .def(py::init(&make_graph_problem), py::arg("points"), py::arg("costs") = py::none(), py::arg("name") = "tour",
            "points: shape (n, 2), at least 3. costs: shape (n, n), costs[i, j] from i to j; the straight-line "
            "distances if left out.")
-      .def_property_readonly("name", method(&et::GraphProblem::name))
+      .def_property_readonly("name", &graph_name)
       .def_property_readonly("points", &graph_points, "A copy, shape (n, 2).")
       .def_property_readonly("costs", &graph_costs, "A copy, shape (n, n).");
 

@@ -96,6 +96,7 @@ A channel with data for each agent has shape `(agents, k)`, also when `k` is 1. 
 - The same seed gives the same result on the same build.
 - Wrong arguments raise `ValueError` or `TypeError`. Calling `step`, or reading the population or the best result, before `initialize` raises `RuntimeError`.
 - Stepping a graph problem and `solve_exact` let other Python threads run. An optimizer takes one call at a time; a second one raises `RuntimeError`.
+- A daemon thread that is busy in the library neither delays nor disturbs the end of the program.
 - Ctrl-C stops a long `step(n)` and `solve_exact`. A graph problem's run can go on afterwards as if nothing had happened; in a continuous one, an iteration may be left unfinished, as after an exception in your function.
 
 ## License
