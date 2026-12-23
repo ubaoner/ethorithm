@@ -1,6 +1,6 @@
 # Ethorithm
 
-A C++17 library of nature-inspired optimisation you can look inside: step through each algorithm, see the numbers behind every choice, and compare the result with a proven optimum.
+A C++17 library of nature-inspired optimisation you can look inside: step through each algorithm, see the numbers behind the swarm's and the ants' choices, and check tours against a proven optimum.
 
 ![Three round trips through the same 30 stops. Nearest neighbour: length 56.27, 25.7% above the optimum. Ants after 100 rounds: length 45.06, 0.7% above. Proven optimum: length 44.75.](docs/assets/tour-comparison.svg)
 
@@ -32,7 +32,7 @@ ants: 45.0631  proven optimum: 44.7519
 
 - **Step through it, phase by phase.** `step()` runs one iteration. An `Observer` is called at the start of each phase inside it, and can read the current state.
 - **See why.** With `set_explain(true)`, the particle swarm and the ants record the numbers behind their last step, such as the probability of every stop an ant could have chosen.
-- **Know how good it is.** For tour problems, exact solvers find the proven optimum, and lower bounds show how far a tour can be from it at most.
+- **Know how good it is.** For tour problems, lower bounds show how far a tour can be from the optimum at most. Exact solvers find the proven optimum of small and mid-sized problems: Held-Karp stops at 18 stops, and branch-and-bound may not finish on larger ones.
 
 It has no dependencies beyond the C++ standard library, and it builds to WebAssembly. Runs are deterministic: the same seed and build give the same result.
 
@@ -48,7 +48,7 @@ It is not the fastest solver. For the fastest solver on large tours, use a dedic
 | `aco` | Ant Colony Optimization | Ants | Graph (TSP) |
 | `nearest_untangle` | Nearest Neighbour + Local Search | Heuristic | Graph (TSP) |
 
-ACO's `local_search` parameter (0 or 1, default 0) polishes each ant's tour with 2-opt + Or-opt before it deposits ("ants + 2-opt polish"). `nearest_untangle` is the classic baseline as a steppable optimizer: the nearest-neighbour tour, then one improving local-search move per iteration (set by `moves_per_iteration`) until none is left. The polish and `nearest_untangle` need symmetric costs.
+ACO's `local_search` parameter (0 or 1, default 0) polishes each ant's tour with 2-opt + Or-opt before it deposits ("ants + 2-opt polish"). `nearest_untangle` is the classic baseline as a steppable optimizer: the nearest-neighbour tour, then up to `moves_per_iteration` improving moves per iteration (default 1) until none is left. The polish and `nearest_untangle` need symmetric costs.
 
 Genetic Algorithm and Artificial Bee Colony are next on the roadmap.
 

@@ -69,7 +69,7 @@ const auto pop = pso.population();  // keep the snapshot: channel() points into 
 const auto* social = pop.channel("explain_social");
 ```
 
-After `initialize`, all explain channels exist and are zero-filled until the first step.
+Once explain is on and the optimizer is initialized, all its explain channels exist. They are zero-filled until the next step, also when you switch explain on in the middle of a run.
 
 ## Road networks
 
@@ -131,7 +131,7 @@ while (!bnb.done()) bnb.run(2000);                       // incremental; the cal
 // bnb.best_tour() is proven optimal once done(); bnb.lower_bound() never falls while it runs
 ```
 
-Held-Karp dynamic programming (`exact::solve_tsp`) stays capped at 18 stops. Branch-and-bound has no size cap but its running time depends on the instance: random 60-stop problems are usually proven in well under a second, while some 150-stop ones are not proven within minutes (`tsp::random(150, 902)` is one). To time ten 60-stop problems on your machine, use a Release build:
+Held-Karp dynamic programming (`exact::solve_tsp`) stays capped at 18 stops. Branch-and-bound has no size cap but its running time depends on the instance: random 60-stop problems are usually proven in well under a second, while larger ones may stay unproven. To time ten 60-stop problems on your machine, use a Release build:
 
 ```bash
 ETHORITHM_PERF_TESTS=1 ./build/tests/ethorithm_tests --gtest_filter=BranchAndBound.ProofRateAt60
@@ -149,7 +149,7 @@ Then source it in the build shell only, and build:
 
 ```bash
 source ~/emsdk/emsdk_env.sh
-emcmake cmake -S . -B build-wasm -DETHORITHM_BUILD_TESTS=OFF && cmake --build build-wasm
+emcmake cmake -S . -B build-wasm -DCMAKE_BUILD_TYPE=Release -DETHORITHM_BUILD_TESTS=OFF && cmake --build build-wasm
 ```
 
 When built with Emscripten, the `ethorithm::ethorithm` target adds `-fexceptions` to its compile and link options, so consumers that link the target get catchable `std::invalid_argument` errors automatically (Emscripten otherwise aborts on throw). If you compile against the headers without the target, pass `-fexceptions` yourself.
