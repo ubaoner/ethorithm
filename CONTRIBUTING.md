@@ -1,0 +1,37 @@
+# Contributing
+
+## Build and test
+
+The [README](README.md#build-and-test) lists the tools you need. Run this before every commit; it must report no failed tests:
+
+```bash
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DETHORITHM_WERROR=ON
+cmake --build build
+ctest --test-dir build --output-on-failure
+```
+
+Some timing tests are reported as skipped unless you set `ETHORITHM_PERF_TESTS=1`.
+
+## Ground rules
+
+- **Results never drift.** With default parameters, `pso`, `aco` and `nearest_untangle` give byte-identical results from one version to the next. `AcoLocalSearch.LocalSearchOffIsBitIdentical` must pass unedited on Linux. It only pins `aco`, so if you touch the other two, compare their results before and after.
+- No dependencies beyond the C++17 standard library in `src/` and `include/`.
+- All randomness goes through `ethorithm::Rng`.
+- Bad input throws `std::invalid_argument` naming the field; use before `initialize()` throws `std::logic_error`.
+- Every number in the documentation must come from a command in this repository that a reader can run.
+
+## Add an algorithm
+
+`nearest_untangle` is the shortest one to copy.
+
+1. **Class:** declare it in `include/ethorithm/algorithms/<id>.hpp`, derived from `ContinuousOptimizer` or `GraphOptimizer`, and include that header in `include/ethorithm/ethorithm.hpp`.
+2. **Own file:** implement it in `src/algorithms/<id>.cpp` and add the file to `CMakeLists.txt`.
+3. **Schema:** `schema()` lists every parameter with its type, range, default and a description. Every parameter at its minimum must still run.
+4. **Phases:** `phases()` names the phases in execution order. In `do_step`, call `announce("<name>")` with a string literal once per phase, in that order, and keep those calls in the algorithm's own file.
+5. **Registry:** add it to `algorithms()` and to `make_continuous` or `make_graph` in `src/registry.cpp`.
+6. **Tests:** the conformance tests in `tests/conformance_test.cpp` pick up every registered algorithm. Update the registry list test in the same file, and add tests for the algorithm's own behaviour.
+7. **Docs:** add it to the table in the README and to the changelog.
+
+## Commits
+
+Use [Conventional Commits](https://www.conventionalcommits.org/) subjects, such as `feat: add the genetic algorithm` or `fix: keep forced edges in the 1-tree`. Keep one change per commit, with its test.

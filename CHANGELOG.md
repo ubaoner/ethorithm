@@ -1,12 +1,16 @@
 # Changelog
 
-## Unreleased
+## 0.4.1
 
 - ACO explain recording gains the `explain_raw_tours` channel: each ant's walk before `local_search` polishes it. `explain_choices` describes this walk; pairing it with `tour` was wrong with `local_search` 1.
 - ACO on asymmetric problems deposits pheromone only in the direction each ant walked. Symmetric problems are unchanged.
 - The 1-tree behind `bounds::held_karp_bound` and `exact::BranchAndBound` keeps every forced edge at any cost scale; with costs near 1e12 and above a forced edge could lose to a cheaper one.
 - PSO's initial velocities respect `max_velocity_fraction` below 0.1. Runs with 0.1 or more, including the default 0.2, are unchanged.
 - `exact::estimate(n)` stays finite for any `n`: it clamps `n` to 1000 instead of 2000.
+- `exact::BranchAndBound::lower_bound()` returns 0 before the first `run()`. It returned the starting tour's length, which is not a lower bound.
+- Add buildable examples in `examples/`: solve a tour, optimize your own function, route on a street network and draw the README picture. CTest runs them when tests are on; `ETHORITHM_BUILD_EXAMPLES` turns them off.
+- Split the documentation: the README is a short introduction, and the details are in `docs/guide.md`.
+- CI also builds and tests on macOS and Windows, and runs the tests under AddressSanitizer and UndefinedBehaviorSanitizer.
 
 ## 0.4.0
 

@@ -59,8 +59,8 @@ With `FetchContent`:
 ```cmake
 include(FetchContent)
 FetchContent_Declare(ethorithm
-  GIT_REPOSITORY https://github.com/fadi-labib/ethorithm.git
-  GIT_TAG v0.4.0)
+  GIT_REPOSITORY https://github.com/ubaoner/ethorithm.git
+  GIT_TAG v0.4.1)
 FetchContent_MakeAvailable(ethorithm)
 target_link_libraries(my_app PRIVATE ethorithm::ethorithm)
 ```
