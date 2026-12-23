@@ -176,3 +176,43 @@ TEST(Pso, FiniteValueReplacesNanPersonalBest) {
   ASSERT_EQ(pop.size(), n);
   EXPECT_EQ(pop.channel("personal_best")->data, pop.positions);
 }
+
+// The bounds exclude 0, so a best position left at the origin would lie outside them and pull the swarm there.
+TEST(Pso, StaysInBoundsWhenNoValueIsFinite) {
+  for (double value : {std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN()}) {
+    const ContinuousProblem problem("hopeless", {100.0, -7.0}, {200.0, -5.0},
+                                    [value](const std::vector<double>&) { return value; });
+    Pso pso;
+    pso.initialize(problem, {}, 1);
+    const std::vector<double> start = pso.population().positions;
+    for (int s = 0; s <= 50; ++s) {
+      if (s > 0) pso.step();
+      EXPECT_EQ(pso.best().fitness, std::numeric_limits<double>::infinity());
+      EXPECT_EQ(pso.best().position, std::vector<double>(start.begin(), start.begin() + 2));
+      const Population pop = pso.population();
+      for (std::size_t k = 0; k < pop.positions.size(); ++k) {
+        EXPECT_GE(pop.positions[k], problem.lower()[k % 2]);
+        EXPECT_LE(pop.positions[k], problem.upper()[k % 2]);
+      }
+    }
+  }
+}
+
+// Finite only in a disc that covers 3% of the box, so many swarms start without a finite value. Pulled towards the
+// origin, they would gather in the corner next to it, far from the disc.
+TEST(Pso, FindsAFiniteRegionAwayFromTheOrigin) {
+  const ContinuousProblem problem("disc", {100.0, 100.0}, {200.0, 200.0}, [](const std::vector<double>& x) {
+    const double squared = (x[0] - 170.0) * (x[0] - 170.0) + (x[1] - 170.0) * (x[1] - 170.0);
+    return squared < 100.0 ? squared : std::numeric_limits<double>::infinity();
+  });
+  std::size_t started_without = 0;
+  for (Seed seed = 1; seed <= 30; ++seed) {
+    Pso pso;
+    pso.initialize(problem, {}, seed);
+    if (std::isfinite(pso.best().fitness)) continue;
+    ++started_without;
+    for (int i = 0; i < 200; ++i) pso.step();
+    EXPECT_TRUE(std::isfinite(pso.best().fitness)) << "seed " << seed;
+  }
+  EXPECT_GT(started_without, 0u);
+}

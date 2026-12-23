@@ -94,7 +94,9 @@ void Pso::do_initialize(const ResolvedParams& params) {
     }
   }
 
-  global_best_ = Solution{std::vector<double>(dims_, 0.0), std::numeric_limits<double>::infinity()};
+  // Until a finite value is found, the swarm is pulled towards this position, so it must be one inside the bounds.
+  global_best_ = Solution{{positions_.begin(), positions_.begin() + static_cast<std::ptrdiff_t>(dims_)},
+                          std::numeric_limits<double>::infinity()};
   std::vector<double> x(dims_);
   for (std::size_t i = 0; i < count_; ++i) {
     for (std::size_t d = 0; d < dims_; ++d) x[d] = positions_[i * dims_ + d];

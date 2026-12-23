@@ -10,6 +10,10 @@
 namespace ethorithm {
 
 // Particle Swarm Optimization (global-best topology).
+//
+// population().fitness shows a NaN objective value as it came, unlike ga and abc, which show +infinity. A NaN never
+// becomes a personal best or best(). Until the first finite value is found, best() is the first particle's starting
+// point with fitness +infinity.
 class Pso : public ContinuousOptimizer {
  public:
   std::string_view id() const override { return "pso"; }
