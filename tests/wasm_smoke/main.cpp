@@ -30,6 +30,16 @@ int main() {
   std::cout << "tsplib: " << map.size() << " stops, length " << map.tour_length({0, 1, 2, 3}) << "\n";
   if (map.tour_length({0, 1, 2, 3}) != 14.0) return 1;
 
+  // v0.6.0: the genetic algorithm and the bee colony improve on their first random points.
+  for (const char* id : {"ga", "abc"}) {
+    auto optimizer = ethorithm::make_continuous(id);
+    optimizer->initialize(ethorithm::benchmarks::sphere(), {}, 1);
+    const double start = optimizer->best().fitness;
+    for (int i = 0; i < 20; ++i) optimizer->step();
+    std::cout << id << ": " << start << " -> " << optimizer->best().fitness << "\n";
+    if (!(optimizer->best().fitness < start)) return 1;
+  }
+
   auto pso = ethorithm::make_continuous("pso");
   try {
     pso->initialize(ethorithm::benchmarks::sphere(), ethorithm::Params().set("bogus", 1), 1);
