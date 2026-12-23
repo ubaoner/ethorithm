@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `aco` and `mmas` run faster, most of all without `local_search` and with the default `alpha` of 1: how strongly distance attracts the ants is computed once per `initialize`, not again at every step. Results are unchanged, to the last bit.
+
 ## 0.7.0
 
 - Add a Python package in `python/`: every algorithm, the exact solver and the TSPLIB reader, with state as NumPy arrays and your own Python functions as objectives. It needs Python 3.10 or newer; [python/README.md](python/README.md) shows how to install it.

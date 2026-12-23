@@ -90,7 +90,6 @@ void Aco::do_initialize(const ResolvedParams& params) {
   const auto& p = problem();
   ants_ = params.integer("ant_count");
   alpha_ = params.real("alpha");
-  beta_ = params.real("beta");
   evaporation_ = params.real("evaporation");
   deposit_ = params.real("deposit");
   polish_ = params.integer("local_search") == 1;
@@ -98,6 +97,7 @@ void Aco::do_initialize(const ResolvedParams& params) {
   if (polish_ && !symmetric_)
     throw std::invalid_argument("local_search: the 2-opt polish needs symmetric costs");
   n_ = p.size();
+  distance_weights_ = detail::distance_weights(p, params.real("beta"));
   const std::size_t neighbour_count = params.integer("neighbour_count");
   near_.reset();
   if (polish_ && neighbour_count > 0) near_.emplace(p, neighbour_count);
@@ -116,7 +116,7 @@ void Aco::do_step() {
   for (std::size_t a = 0; a < ants_; ++a) {
     const std::size_t start = rng().uniform_index(n_);
     double* choices = explain() ? &explain_choices_[a * (n_ - 1) * n_] : nullptr;
-    Tour tour = detail::ant_walk(p, pheromone_, alpha_, beta_, start, rng(), choices);
+    Tour tour = detail::ant_walk(n_, pheromone_, alpha_, distance_weights_, start, rng(), choices);
     // explain_choices describes this walk, not the polished tour published below.
     if (explain())
       std::copy(tour.begin(), tour.end(), explain_raw_tours_.begin() + static_cast<std::ptrdiff_t>(a * n_));

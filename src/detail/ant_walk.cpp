@@ -6,14 +6,22 @@
 namespace ethorithm {
 namespace detail {
 
-Tour ant_walk(const GraphProblem& p, const std::vector<double>& pheromone, double alpha, double beta,
-              std::size_t start, Rng& rng, double* choices) {
-  const std::size_t n = p.size();
+std::vector<double> distance_weights(const GraphProblem& p, double beta) {
+  std::vector<double> weights;
+  weights.reserve(p.costs().size());
+  for (double cost : p.costs()) weights.push_back(std::pow(1.0 / std::max(cost, MIN_COST), beta));
+  return weights;
+}
+
+Tour ant_walk(std::size_t n, const std::vector<double>& pheromone, double alpha,
+              const std::vector<double>& distance_weight, std::size_t start, Rng& rng, double* choices) {
   Tour tour;
   tour.reserve(n);
   std::vector<bool> visited(n, false);
   std::vector<std::size_t> candidates;
   std::vector<double> cumulative;
+  candidates.reserve(n);
+  cumulative.reserve(n);
   tour.push_back(start);
   visited[start] = true;
   while (tour.size() < n) {
@@ -23,8 +31,9 @@ Tour ant_walk(const GraphProblem& p, const std::vector<double>& pheromone, doubl
     double total = 0.0;
     for (std::size_t j = 0; j < n; ++j) {
       if (visited[j]) continue;
-      const double eta = 1.0 / std::max(p.cost(i, j), MIN_COST);
-      const double w = std::pow(pheromone[i * n + j], alpha) * std::pow(eta, beta);
+      const double trail = pheromone[i * n + j];
+      // The default alpha is 1, where the power is the trail itself.
+      const double w = (alpha == 1.0 ? trail : std::pow(trail, alpha)) * distance_weight[i * n + j];
       candidates.push_back(j);
       total += w;
       cumulative.push_back(total);

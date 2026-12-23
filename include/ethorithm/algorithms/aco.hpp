@@ -37,12 +37,12 @@ class Aco : public GraphOptimizer {
   std::size_t ants_ = 0;
   std::size_t n_ = 0;
   double alpha_ = 0.0;
-  double beta_ = 0.0;
   double evaporation_ = 0.0;
   double deposit_ = 0.0;
   bool polish_ = false;  // local_search param: 2-opt + Or-opt on each ant's tour before it deposits
   std::optional<heuristics::NeighbourLists> near_;  // neighbour_count param: set when the polish uses lists
   bool symmetric_ = true;  // symmetric costs: each leg's deposit goes on both directions
+  std::vector<double> distance_weights_;  // n * n, (1 / cost)^beta; set by do_initialize
   std::vector<double> pheromone_;   // n * n
   std::vector<std::size_t> tours_;  // ants * n
   std::vector<std::size_t> starts_; // ants
