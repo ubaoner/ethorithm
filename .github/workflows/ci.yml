@@ -34,7 +34,8 @@ jobs:
       - name: Install tools
         run: sudo apt-get update && sudo apt-get install -y ninja-build
       - name: Configure
-        run: cmake -S . -B build -G Ninja -DETHORITHM_WERROR=ON
+        # The benchmark is only compiled here, never run: it takes about a minute.
+        run: cmake -S . -B build -G Ninja -DETHORITHM_WERROR=ON -DETHORITHM_BUILD_BENCH=ON
         env:
           CC: ${{ matrix.cc }}
           CXX: ${{ matrix.cxx }}
