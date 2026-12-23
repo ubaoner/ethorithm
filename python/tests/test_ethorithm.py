@@ -4,6 +4,7 @@ import importlib.metadata
 import io
 import math
 import pathlib
+import platform
 import re
 import signal
 import subprocess
@@ -38,6 +39,9 @@ def ready(algorithm, seed=1, **params):
 
 ALGORITHMS = [a["id"] for a in ethorithm.algorithms()]
 
+# The READMEs show what this platform prints. Elsewhere, rounding in the last digit can send an ant another way.
+README_PLATFORM = (sys.platform, platform.machine()) == ("linux", "x86_64")
+
 
 def test_readme_example_matches_cpp():
     problem = ethorithm.random_tour(30, 7)
@@ -45,7 +49,9 @@ def test_readme_example_matches_cpp():
     ants.initialize(problem, seed=42)
     ants.step(100)
     exact = ethorithm.solve_exact(problem)
-    assert ants.best_fitness == pytest.approx(45.0631, abs=1e-3)
+    if README_PLATFORM:
+        assert ants.best_fitness == pytest.approx(45.0631, abs=1e-3)
+    assert exact.length - 1e-9 <= ants.best_fitness < 1.2 * exact.length
     assert exact.length == pytest.approx(44.7519, abs=1e-3)
     assert exact.proven is True
 
@@ -139,14 +145,24 @@ def test_version_is_the_librarys():
 
 
 def test_readme_example_prints_what_it_says():
-    readme = (pathlib.Path(__file__).parents[1] / "README.md").read_text(encoding="utf-8")
-    examples = re.findall(r"```python\n(.*?)```\s+It prints:\s+```text\n(.*?)```", readme, re.DOTALL)
-    assert examples
+    here = pathlib.Path(__file__)
+    readmes = [here.parents[1] / "README.md"]
+    if (here.parents[2] / "CMakeLists.txt").exists():  # not when the tests run from a source package
+        readmes.append(here.parents[2] / "README.md")
+    examples = []
+    for readme in readmes:
+        text = readme.read_text(encoding="utf-8")
+        found = re.findall(r"```python\n(.*?)```\s+It prints:\s+```text\n(.*?)```", text, re.DOTALL)
+        assert found, readme
+        examples += found
     for code, expected in examples:
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             exec(code, {})
-        assert out.getvalue() == expected
+        printed = out.getvalue()
+        if not README_PLATFORM:
+            printed, expected = (re.sub(r"ants: [0-9.]+", "ants: ?", text) for text in (printed, expected))
+        assert printed == expected
 
 
 def test_algorithms_and_schema():

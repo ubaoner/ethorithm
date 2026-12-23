@@ -12,6 +12,16 @@ ctest --test-dir build --output-on-failure
 
 Some timing tests are reported as skipped unless you set `ETHORITHM_PERF_TESTS=1`.
 
+### Python package
+
+The tests of the [Python package](python/README.md) run against the installed package, so install it again after every change. From the repository root:
+
+```bash
+python3 -m venv build/venv
+build/venv/bin/pip install "./python[test]"
+build/venv/bin/pytest python/tests
+```
+
 ## Ground rules
 
 - **Results never drift.** With default parameters, `pso`, `aco`, `nearest_untangle`, `mmas`, `ga` and `abc` give byte-identical results from one version to the next, except to fix a bug, which the changelog must name. `AcoLocalSearch.LocalSearchOffIsBitIdentical` must pass unedited on Linux. It only pins `aco`, so if you touch any of the others, compare its results before and after.
@@ -29,8 +39,8 @@ Some timing tests are reported as skipped unless you set `ETHORITHM_PERF_TESTS=1
 3. **Schema:** `schema()` lists every parameter with its type, range, default and a description. Every parameter at its minimum must still run.
 4. **Phases:** `phases()` names the phases in execution order. In `do_step`, call `announce("<name>")` with a string literal once per phase, in that order, and keep those calls in the algorithm's own file.
 5. **Registry:** add it to `algorithms()` and to `make_continuous` or `make_graph` in `src/registry.cpp`.
-6. **Tests:** the conformance tests in `tests/conformance_test.cpp` pick up every registered algorithm. Update the registry list test in the same file, and add tests for the algorithm's own behaviour.
-7. **Docs:** add it to the table in the README and to the changelog.
+6. **Tests:** the conformance tests in `tests/conformance_test.cpp` pick up every registered algorithm. Update the registry list test in the same file, and add tests for the algorithm's own behaviour. The Python package offers a new algorithm by itself; add it to the list in `test_algorithms_and_schema` in `python/tests/test_ethorithm.py`.
+7. **Docs:** add it to the tables in the README and `python/README.md`, and to the changelog.
 
 ## Commits
 

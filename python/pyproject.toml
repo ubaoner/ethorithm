@@ -54,5 +54,24 @@ metadata.version.provider = "scikit_build_core.metadata.regex"
 metadata.version.input = "cpp/CMakeLists.txt"
 metadata.version.regex = 'project\(ethorithm VERSION (?P<value>[0-9.]+)'
 
+# The wheels that .github/workflows/python.yml builds. By default cibuildwheel takes every stable CPython from
+# requires-python on.
+[tool.cibuildwheel]
+# Not built: Alpine Linux (musl), and Python without the interpreter lock, which the module relies on.
+skip = ["*-musllinux_*", "cp3??t-*"]
+test-extras = ["test"]
+test-command = "pytest {package}/tests"
+
+[tool.cibuildwheel.linux]
+archs = ["x86_64"]
+
+[tool.cibuildwheel.macos]
+archs = ["arm64"]
+# The first macOS for these processors. Every C++17 library feature used here works on older ones.
+environment = { MACOSX_DEPLOYMENT_TARGET = "11.0" }
+
+[tool.cibuildwheel.windows]
+archs = ["AMD64"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]

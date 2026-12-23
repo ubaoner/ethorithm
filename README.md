@@ -74,7 +74,7 @@ With `FetchContent`:
 include(FetchContent)
 FetchContent_Declare(ethorithm
   GIT_REPOSITORY https://github.com/ubaoner/ethorithm.git
-  GIT_TAG v0.6.0)
+  GIT_TAG v0.7.0)
 FetchContent_MakeAvailable(ethorithm)
 target_link_libraries(my_app PRIVATE ethorithm::ethorithm)
 ```
@@ -89,11 +89,43 @@ cmake --build build && cmake --install build
 ```
 
 ```cmake
-find_package(ethorithm 0.6 REQUIRED)
+find_package(ethorithm 0.7 REQUIRED)
 target_link_libraries(my_app PRIVATE ethorithm::ethorithm)
 ```
 
 Configure your project with `-DCMAKE_PREFIX_PATH="$HOME/.local"` (or whichever prefix you installed to). The library is static by default and built position-independent, so it can be linked into shared libraries; pass `-DBUILD_SHARED_LIBS=ON` for a shared build on Linux and macOS.
+
+## Use it from Python
+
+The Python package needs Python 3.10 or newer, and brings NumPy along.
+
+<!-- PUBLISH: replace the next sentence and the commands with `pip install ethorithm` once it is on PyPI. -->
+There is no release on PyPI yet. Install it from a copy of the repository, with a C++17 compiler (GCC 13 or Clang 17, or newer):
+
+```bash
+git clone https://github.com/ubaoner/ethorithm.git
+pip install ./ethorithm/python
+```
+
+```python
+import ethorithm
+
+problem = ethorithm.random_tour(30, seed=7)  # 30 stops
+ants = ethorithm.make("aco")
+ants.initialize(problem, seed=42)
+ants.step(100)
+
+exact = ethorithm.solve_exact(problem)
+print(f"ants: {ants.best_fitness:.2f}  optimum: {exact.length:.2f}  proven: {exact.proven}")
+```
+
+It prints:
+
+```text
+ants: 45.06  optimum: 44.75  proven: True
+```
+
+[python/README.md](python/README.md) shows how to use your own map or function, and how to read every agent's state as NumPy arrays.
 
 ## Build and test
 
@@ -121,6 +153,7 @@ sudo apt install -y clang lld
 ## More
 
 - [examples/](examples/): small programs to copy from: [a tour](examples/solve_tour.cpp), [your own function](examples/custom_function.cpp), [a street network](examples/street_network.cpp) and [the picture above](examples/draw_tour.cpp).
+- [python/README.md](python/README.md): the Python package.
 - [docs/guide.md](docs/guide.md): observers, explain recording, road networks, exact solvers, bounds and WebAssembly.
 - [docs/benchmarks.md](docs/benchmarks.md): tour quality and time, and how to measure them.
 - [CONTRIBUTING.md](CONTRIBUTING.md): how to contribute.

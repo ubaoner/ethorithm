@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(ethorithm VERSION 0.6.0 LANGUAGES CXX)
+project(ethorithm VERSION 0.7.0 LANGUAGES CXX)
 
 option(ETHORITHM_BUILD_TESTS "Build ethorithm unit tests" ${PROJECT_IS_TOP_LEVEL})
 option(ETHORITHM_BUILD_EXAMPLES "Build ethorithm examples" ${PROJECT_IS_TOP_LEVEL})
