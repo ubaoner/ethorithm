@@ -46,7 +46,12 @@ class NeighbourSearch {
   // Steps forward along the tour from position i to position j.
   std::size_t steps(std::size_t i, std::size_t j) const { return j >= i ? j - i : j + n_ - i; }
 
-  // The smallest gain worth a move. Measured afresh after each move: a running total would drift, and once it
+  // Whether a gain is worth a move. When sums of huge costs overflow, gain can be NaN: `gain > eps_` is then
+  // false, while a test for `gain <= eps_` to skip the move would let it through, over and over. A tour whose
+  // length overflows has an infinite eps_, so no move is taken at all.
+  bool worthwhile(double gain) const { return gain > eps_; }
+
+  // Sets the smallest gain worth a move. Measured afresh after each move: a running total would drift, and once it
   // drifted to 0 or below, rounding noise could pass for a gain.
   void measure() {
     double length = 0.0;
@@ -100,7 +105,7 @@ class NeighbourSearch {
         // An improving swap makes a-c shorter than a-b or b-d shorter than c-d; d finds the second kind.
         if (ac >= ab) break;
         const std::size_t d = forward ? succ(c) : pred(c);
-        if (ab + cost(c, d) - ac - cost(b, d) <= eps_) continue;
+        if (!worthwhile(ab + cost(c, d) - ac - cost(b, d))) continue;
         if (forward) {
           reverse(b, c);
         } else {
@@ -143,7 +148,7 @@ class NeighbourSearch {
       for (const bool after : {true, false}) {
         const std::size_t x = after ? succ(c) : pred(c);
         if (steps(start, pos_[x]) < len) continue;  // the run already sits beside c on this side
-        if (removed - (ac + cost(e, x) - cost(c, x)) <= eps_) continue;
+        if (!worthwhile(removed - (ac + cost(e, x) - cost(c, x)))) continue;
         // Between u and its successor, the end that joins u comes first.
         const std::size_t u = after ? c : x;
         shift_run(first, len, u, (u == c) == (a == first));

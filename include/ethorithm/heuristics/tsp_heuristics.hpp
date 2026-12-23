@@ -58,7 +58,7 @@ class NeighbourLists {
 
 // The faster local_search for larger problems: it only tries 2-opt and Or-opt moves that join a stop to one of
 // its k nearest, and looks again only around stops whose legs changed. The result is usually about as short as
-// the full search's, but the full search may still find a move in it.
+// the full search's, but the full search, or a second call, may still find a move in it.
 // Throws std::invalid_argument when `near` was built for a different number of stops.
 void local_search(const GraphProblem& p, const NeighbourLists& near, Tour& tour, LocalSearchStats* stats = nullptr);
 

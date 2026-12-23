@@ -32,6 +32,59 @@ Tour identity(std::size_t n) {
   return t;
 }
 
+// The best gain of any single move that joins a stop to one from its list, tried by rebuilding the whole tour:
+// 2-opt on either new leg; Or-opt on runs of 1 to 3 stops, either way round, where an end of the run lands beside
+// a stop from that end's list.
+double best_listed_gain(const GraphProblem& p, const NeighbourLists& lists, const Tour& t) {
+  const std::size_t n = t.size();
+  const auto lists_stop = [&](std::size_t of, std::size_t stop) {
+    return std::find(lists.of(of), lists.of(of) + lists.k(), stop) != lists.of(of) + lists.k();
+  };
+  const double base = p.tour_length(t);
+  double best = 0.0;
+  for (std::size_t i = 0; i < n; ++i) {
+    for (std::size_t j = i + 2; j < n; ++j) {
+      const std::size_t a = t[i], b = t[i + 1], c = t[j], d = t[(j + 1) % n];
+      if (d == a) continue;
+      if (!lists_stop(a, c) && !lists_stop(c, a) && !lists_stop(b, d) && !lists_stop(d, b)) continue;
+      Tour u = t;
+      std::reverse(u.begin() + static_cast<std::ptrdiff_t>(i) + 1, u.begin() + static_cast<std::ptrdiff_t>(j) + 1);
+      best = std::max(best, base - p.tour_length(u));
+    }
+  }
+  for (std::size_t len = 1; len <= 3; ++len) {
+    for (std::size_t i = 0; i < n; ++i) {
+      Tour rest = t;
+      std::rotate(rest.begin(), rest.begin() + static_cast<std::ptrdiff_t>(i), rest.end());
+      Tour run(rest.begin(), rest.begin() + static_cast<std::ptrdiff_t>(len));
+      rest.erase(rest.begin(), rest.begin() + static_cast<std::ptrdiff_t>(len));
+      for (int turned = 0; turned < 2; ++turned) {
+        for (std::size_t k = 0; k + 1 < rest.size(); ++k) {
+          if (!lists_stop(run.front(), rest[k]) && !lists_stop(run.back(), rest[k + 1])) continue;
+          Tour u = rest;
+          u.insert(u.begin() + static_cast<std::ptrdiff_t>(k) + 1, run.begin(), run.end());
+          best = std::max(best, base - p.tour_length(u));
+        }
+        std::reverse(run.begin(), run.end());
+      }
+    }
+  }
+  return best;
+}
+
+// Symmetric costs whose sums overflow; with `mixed`, about half of them are ordinary ones instead.
+GraphProblem huge_costs(std::size_t n, Seed seed, bool mixed) {
+  Rng rng(seed);
+  std::vector<double> cost(n * n, 0.0);
+  for (std::size_t i = 0; i < n; ++i) {
+    for (std::size_t j = 0; j < i; ++j) {
+      const bool ordinary = mixed && rng.uniform() < 0.5;
+      cost[i * n + j] = cost[j * n + i] = ordinary ? rng.uniform() : rng.uniform(0.85e308, 1.7e308);
+    }
+  }
+  return GraphProblem("huge", std::vector<Point2>(n, Point2{0, 0}), cost);
+}
+
 Params polish_with(int neighbour_count) {
   Params p;
   p.set("local_search", 1);
@@ -100,6 +153,63 @@ TEST(NeighbourSearch, CloseToFullSearch) {
   EXPECT_LE(listed / 10, 1.02 * (full / 10));
 }
 
+// Every call looks around every stop at least once, so a call that finds nothing leaves no listed move behind.
+// One call can: a move is not looked for again when only the far stop's legs changed.
+TEST(NeighbourSearch, NothingIsLeftOnceACallFindsNothing) {
+  for (const std::size_t k : {5u, 10u}) {
+    for (Seed s = 1; s <= 20; ++s) {
+      const GraphProblem p = tsp::random(40, s);
+      const NeighbourLists lists(p, k);
+      Tour t = nearest_neighbour(p, 0);
+      for (bool moved = true; moved;) {
+        LocalSearchStats stats;
+        local_search(p, lists, t, &stats);
+        moved = stats.two_opt_moves + stats.or_opt_moves > 0;
+      }
+      EXPECT_LE(best_listed_gain(p, lists, t), 1e-9 * p.tour_length(t)) << "k " << k << " seed " << s;
+    }
+  }
+}
+
+// One move improves this tour: legs 0-1 and 6-7 (5 each) for 0-6, longer than both, and the short 1-7. So only 1
+// and 7 can find it, looking back along the tour; along the reversed tour they look forward.
+TEST(NeighbourSearch, LooksFromBothEndsOfALeg) {
+  const std::size_t n = 12;
+  std::vector<double> cost(n * n, 10.0);
+  const auto set = [&](std::size_t a, std::size_t b, double c) { cost[a * n + b] = cost[b * n + a] = c; };
+  for (std::size_t i = 0; i < n; ++i) set(i, (i + 1) % n, 1.0);
+  set(0, 1, 5.0);
+  set(6, 7, 5.0);
+  set(0, 6, 6.0);
+  set(1, 7, 1.0);
+  const GraphProblem p("swap", std::vector<Point2>(n, Point2{0, 0}), cost);
+  const Tour onward = identity(n);
+  const Tour back(onward.rbegin(), onward.rend());
+  for (Tour t : {onward, back}) {
+    LocalSearchStats stats;
+    local_search(p, NeighbourLists(p, 5), t, &stats);
+    EXPECT_EQ(p.tour_length(t), 17.0);
+    EXPECT_EQ(stats.two_opt_moves, 1u);
+    EXPECT_EQ(stats.or_opt_moves, 0u);
+  }
+}
+
+// Waking every stop whose legs a move changed is what makes one call nearly enough. Measured when written: a
+// second call improved 29 of 100 such tours, against 74 or more when a move woke only one stop.
+TEST(NeighbourSearch, ASecondCallSeldomHelps) {
+  int improved = 0;
+  for (Seed s = 1; s <= 100; ++s) {
+    const GraphProblem p = tsp::random(150, s);
+    const NeighbourLists lists(p, 10);
+    Tour t = nearest_neighbour(p, 0);
+    local_search(p, lists, t);
+    LocalSearchStats stats;
+    local_search(p, lists, t, &stats);
+    if (stats.two_opt_moves + stats.or_opt_moves > 0) ++improved;
+  }
+  EXPECT_LT(improved, 50);
+}
+
 TEST(NeighbourSearch, CoincidentStops) {
   const GraphProblem p = GraphProblem::from_points("same", std::vector<Point2>(20, Point2{0, 0}));
   Tour t = identity(20);
@@ -152,6 +262,35 @@ TEST(NeighbourSearch, EndsWhenTinyCostsDependOnDirection) {
     Tour t = identity(n);
     local_search(p, NeighbourLists(p, 5), t);
     EXPECT_TRUE(is_tour_from(t, n, 0));
+  }
+}
+
+// Gains turn into infinity or NaN here; neither may pass for an improvement, or the search never ends.
+TEST(NeighbourSearch, EndsWhenHugeCostsOverflow) {
+  const std::size_t n = 12;
+  for (const bool mixed : {false, true}) {
+    for (Seed s = 1; s <= 20; ++s) {
+      SCOPED_TRACE(testing::Message() << "mixed " << mixed << " seed " << s);
+      const GraphProblem p = huge_costs(n, s, mixed);
+      for (Tour t : {identity(n), nearest_neighbour(p, 0)}) {
+        const double before = p.tour_length(t);
+        local_search(p, NeighbourLists(p, 5), t);
+        EXPECT_TRUE(is_tour_from(t, n, 0));
+        EXPECT_LE(p.tour_length(t), before);
+      }
+      for (const char* id : {"aco", "mmas"}) {
+        const auto ants = make_graph(id);
+        ants->initialize(p, polish_with(5), s);
+        for (int round = 0; round < 5; ++round) ants->step();
+        const Population pop = ants->population();
+        const auto& tours = pop.channel("tour")->data;
+        for (std::size_t a = 0; a < pop.size(); ++a) {
+          const auto at = tours.begin() + static_cast<std::ptrdiff_t>(a * n);
+          const Tour t(at, at + static_cast<std::ptrdiff_t>(n));
+          EXPECT_TRUE(is_tour_from(t, n, t[0]));
+        }
+      }
+    }
   }
 }
 

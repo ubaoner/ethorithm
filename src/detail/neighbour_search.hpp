@@ -12,8 +12,9 @@ namespace ethorithm {
 namespace detail {
 
 // Improves t with 2-opt and Or-opt moves that create a leg from a stop to one of its nearest in `near` (built
-// for m.n stops), until a look around every stop finds none. The stop at position 0 stays at position 0; the
-// rest may come back in the opposite direction. Returns the number of moves.
+// for m.n stops), looking again only around stops whose legs changed, so a second call can still find a move.
+// The stop at position 0 stays at position 0; the rest may come back in the opposite direction. A tour whose
+// length overflows to infinity is left as it is. Returns the number of moves.
 std::size_t local_search(Costs m, const heuristics::NeighbourLists& near, Tour& t,
                          std::size_t* two_opt_moves = nullptr, std::size_t* or_opt_moves = nullptr);
 
