@@ -109,9 +109,8 @@ TEST(Tsplib, GeoMatchesBurma14) {
   EXPECT_EQ(p.cost(0, 1), 153.0);
   EXPECT_EQ(p.cost(0, 3), 1.0);  // the format's formula adds 1 before it cuts off the fraction
   EXPECT_EQ(p.cost(0, 0), 0.0);
-  // Almost the other side of the earth: half of its circumference is 20038 km.
-  EXPECT_GT(p.cost(0, 2), 19900.0);
-  EXPECT_LE(p.cost(0, 2), 20039.0);
+  // Almost the other side of the earth. Rounding the degrees, as the format's document says, would give 20039.
+  EXPECT_EQ(p.cost(0, 2), 19968.0);
 }
 
 TEST(Tsplib, ExplicitFormatsAgree) {
@@ -127,6 +126,13 @@ TEST(Tsplib, ExplicitFormatsAgree) {
   // Numbers may wrap anywhere, and a stop's cost to itself means nothing.
   EXPECT_EQ(parse(matrix("TSP", "FULL_MATRIX", "4", "9999 1 2\n3 1 9999 4 5 2\n\n4 9999 6 3 5 6 9999\n")).costs(),
             full.costs());
+  for (const auto& [format, weights] : std::vector<std::pair<std::string, std::string>>{
+           {"FULL_MATRIX", "-1 1 2 3\n1 -1 4 5\n2 4 -1 6\n3 5 6 -1\n"},
+           {"UPPER_DIAG_ROW", "-1 1 2 3\n-1 4 5\n-1 6\n-1\n"},
+           {"LOWER_DIAG_ROW", "-1\n1 -1\n2 4 -1\n3 5 6 -1\n"}}) {
+    EXPECT_EQ(error_of(matrix("TSP", format, "4", weights)), "") << format;
+    EXPECT_EQ(parse(matrix("TSP", format, "4", weights)).costs(), full.costs()) << format;
+  }
 }
 
 TEST(Tsplib, ExplicitMapsGetPoints) {
@@ -220,6 +226,11 @@ TEST(Tsplib, BadFilesThrow) {
   for (const char* number : {"-1", "nan", "inf", "1e999", "x"}) {
     expect_error(matrix("TSP", "UPPER_ROW", "3", "1 2\n" + std::string(number) + "\n"), weights + "8)", number);
   }
+  // Only the sign is free on the diagonal, and only there.
+  expect_error(matrix("TSP", "FULL_MATRIX", "3", "0 1 2\n1 nan 3\n2 3 0\n"), weights + "8)", "nan");
+  expect_error(matrix("TSP", "FULL_MATRIX", "3", "0 1 2\n1 0 -3\n2 -3 0\n"), weights + "8)", "-3");
+  expect_error(matrix("TSP", "UPPER_DIAG_ROW", "3", "0 1 2\n0 -3\n0\n"), weights + "8)", "-3");
+  expect_error(matrix("TSP", "LOWER_DIAG_ROW", "3", "0\n-1 0\n2 3 0\n"), weights + "8)", "-1");
 
   expect_error("DIMENSION: 3\nEDGE_WEIGHT_TYPE: EUC_2D\nNODE_COORD_SECTION\n1 0 0\n2 0 1\n3 1 1\n", "TYPE", "missing");
   expect_error("TYPE: TSP\nEDGE_WEIGHT_TYPE: EUC_2D\nNODE_COORD_SECTION\n1 0 0\n", nodes + "3)", "DIMENSION");
@@ -237,6 +248,19 @@ TEST(Tsplib, BadFilesThrow) {
   expect_error("TYPE: TSP\nDIMENSION: 3\nNODE_COORD_SECTION: 1 0 0\n2 3 4\n3 1 1\n", nodes + "3)", "1 0 0");
 }
 
+TEST(Tsplib, GeoRange) {
+  EXPECT_EQ(error_of(coordinates("GEO", "3", "1 90 360\n2 -90 -360\n3 0 0\n")), "");
+  for (const char* place : {"90.01 0", "-91 0", "0 360.01", "0 -361"}) {
+    const std::string nodes = "1 0 0\n2 " + std::string(place) + "\n3 1 1\n";
+    const std::string error = error_of(coordinates("GEO", "3", nodes));
+    EXPECT_TRUE(contains(error, "NODE_COORD_SECTION (line 7)") && contains(error, place)) << error;
+    EXPECT_EQ(error_of(coordinates("EUC_2D", "3", nodes)), "");
+    // The same when the file names the distance after the coordinates.
+    EXPECT_EQ(error_of("TYPE: TSP\n\nDIMENSION: 3\n\nNODE_COORD_SECTION\n" + nodes + "EDGE_WEIGHT_TYPE: GEO\n"),
+              error);
+  }
+}
+
 TEST(Tsplib, UnsupportedNamesWhatItIs) {
   const auto expect_unsupported = [](const std::string& text, const std::string& where, const std::string& name) {
     const std::string error = error_of(text);
@@ -244,6 +268,10 @@ TEST(Tsplib, UnsupportedNamesWhatItIs) {
   };
   expect_unsupported("NAME: x\nTYPE: CVRP\n", "TYPE (line 2)", "CVRP");
   expect_unsupported(coordinates("EUC_3D", "3", TRIANGLE), "EDGE_WEIGHT_TYPE (line 4)", "EUC_3D");
+  // More words can change the meaning; only a remark in brackets is harmless.
+  expect_unsupported("NAME: x\nTYPE: TSP with time windows\n", "TYPE (line 2)", "TSP with time windows");
+  expect_unsupported(coordinates("EUC_2D squared", "3", TRIANGLE), "EDGE_WEIGHT_TYPE (line 4)", "EUC_2D squared");
+  EXPECT_EQ(error_of(coordinates("EUC_2D (rounded)", "3", TRIANGLE)), "");
   expect_unsupported(matrix("TSP", "UPPER_COL", "4", "1 2 3 4 5 6\n"), "EDGE_WEIGHT_FORMAT (line 5)", "UPPER_COL");
   // Leaving these out would give an answer to a different question.
   for (const char* section : {"FIXED_EDGES_SECTION", "FIXED_EDGES_SECTION:", "FIXED_EDGES_SECTION: 1 2",

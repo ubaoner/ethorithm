@@ -19,6 +19,8 @@ namespace {
 constexpr double TWO_PI = 6.283185307179586;
 // Beyond this the squares in a distance could overflow.
 constexpr double MAX_COORDINATE = 1e150;
+constexpr double MAX_LATITUDE = 90.0;
+constexpr double MAX_LONGITUDE = 360.0;  // some maps count eastwards all the way round
 
 [[noreturn]] void fail(std::string_view field, std::size_t line, const std::string& what) {
   throw std::invalid_argument(std::string(field) + " (line " + std::to_string(line) + "): " + what);
@@ -146,7 +148,8 @@ double geo(const Point2& a, const Point2& b) {
   return std::floor(6378.388 * std::acos(cosine) + 1.0);
 }
 
-// Degrees.minutes to radians, with the format's own short PI: the published optima depend on it.
+// Degrees.minutes to radians, with the format's own short PI. Truncating the degrees is deliberate: the TSPLIB
+// document rounds them (nint), but the published optima need truncation.
 double geo_radians(double coordinate) {
   const double degrees = std::trunc(coordinate);
   const double minutes = coordinate - degrees;
@@ -183,6 +186,19 @@ bool known_format(std::string_view format) {
 std::size_t weight_count(std::string_view format, std::size_t n) {
   if (format == "FULL_MATRIX") return n * n;
   return ends_with(format, "_DIAG_ROW") ? n * (n + 1) / 2 : n * (n - 1) / 2;
+}
+
+// Whether the index-th listed weight is a stop's cost to itself.
+bool on_diagonal(std::string_view format, std::size_t n, std::size_t index) {
+  if (format == "FULL_MATRIX") return index % (n + 1) == 0;
+  if (!ends_with(format, "_DIAG_ROW")) return false;
+  const bool upper = format.substr(0, 5) == "UPPER";
+  for (std::size_t row = 0; row < n; ++row) {
+    const std::size_t size = upper ? n - row : row + 1;
+    if (index < size) return index == (upper ? 0 : size - 1);
+    index -= size;
+  }
+  return false;
 }
 
 // Spreads the listed weights over a full matrix, with 0 on the diagonal: files put anything there.
@@ -253,14 +269,16 @@ class Reader {
   }
 
   void header(const std::string& key, std::string_view value) {
-    // Only the first word counts: some files add a remark, as in "TYPE: TSP (M.~Hofmeister)".
     std::string_view rest = value;
     const std::string word(take_word(rest));
+    // Some files add a remark, as in "TYPE: TSP (M.~Hofmeister)". Any other text may change the meaning.
+    rest = trim(rest);
+    const bool plain = rest.empty() || rest.front() == '(';
     if (key == "NAME") {
       name_ = value;
     } else if (key == "TYPE") {
       once(key);
-      if (word != "TSP" && word != "ATSP") unsupported(key, word);
+      if (!plain || (word != "TSP" && word != "ATSP")) unsupported(key, value);
       type_ = word;
     } else if (key == "DIMENSION") {
       once(key);
@@ -271,7 +289,7 @@ class Reader {
       }
     } else if (key == "EDGE_WEIGHT_TYPE") {
       once(key);
-      if (word != "EXPLICIT" && !distance_for(word)) unsupported(key, word);
+      if (!plain || (word != "EXPLICIT" && !distance_for(word))) unsupported(key, value);
       weight_type_ = word;
     } else if (key == "EDGE_WEIGHT_FORMAT") {
       // Not judged yet: it means nothing in a map of coordinates, where files write FUNCTION or leave it out.
@@ -320,7 +338,14 @@ class Reader {
       }
       if (seen[stop - 1]) fail(key, line_, "stop " + std::to_string(stop) + " appears twice");
       seen[stop - 1] = 1;
-      points[stop - 1] = {coordinate(key, x), coordinate(key, y)};
+      const Point2 point{coordinate(key, x), coordinate(key, y)};
+      points[stop - 1] = point;
+      // Judged in build(): only GEO has such limits, and the file may name its distance later.
+      if (&points == &nodes_ && off_earth_line_ == 0 &&
+          (std::fabs(point.x) > MAX_LATITUDE || std::fabs(point.y) > MAX_LONGITUDE)) {
+        off_earth_line_ = line_;
+        off_earth_ = quote(text_);
+      }
     }
   }
 
@@ -348,7 +373,7 @@ class Reader {
           fail(key, line_, "expected " + std::to_string(expected) + " numbers, then found " + quote(word));
         }
         double value = 0.0;
-        if (!numbers_.parse(word, value) || value < 0.0) {
+        if (!numbers_.parse(word, value) || (value < 0.0 && !on_diagonal(format_, n_, weights_.size()))) {
           fail(key, line_, "a weight must be a finite number, 0 or more, got " + quote(word));
         }
         weights_.push_back(value);
@@ -368,6 +393,10 @@ class Reader {
       }
       std::vector<Point2> at = nodes_;
       if (distance == geo) {
+        if (off_earth_line_ > 0) {
+          fail("NODE_COORD_SECTION", off_earth_line_,
+               "GEO needs a latitude within +-90 and a longitude within +-360, got " + off_earth_);
+        }
         for (Point2& p : at) p = {geo_radians(p.x), geo_radians(p.y)};
       }
       return GraphProblem(std::move(name_), std::move(nodes_), distances(at, distance));
@@ -398,8 +427,8 @@ class Reader {
     if (!present) fail(field, line_, "missing at the end of the file");
   }
 
-  [[noreturn]] void unsupported(const std::string& key, const std::string& word) const {
-    fail(key, line_, "unsupported " + quote(word));
+  [[noreturn]] void unsupported(const std::string& key, std::string_view value) const {
+    fail(key, line_, "unsupported " + quote(value));
   }
 
   [[noreturn]] void unexpected() const {
@@ -425,6 +454,8 @@ class Reader {
   std::size_t format_line_ = 0;
   std::size_t n_ = 0;
   std::vector<Point2> nodes_;
+  std::size_t off_earth_line_ = 0;  // the first stop in nodes_ that GEO cannot place; 0: none
+  std::string off_earth_;
   std::vector<Point2> display_;
   std::vector<double> weights_;
   std::size_t weights_line_ = 0;  // 0: no EDGE_WEIGHT_SECTION
