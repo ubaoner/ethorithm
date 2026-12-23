@@ -206,13 +206,17 @@ TEST(Pso, FindsAFiniteRegionAwayFromTheOrigin) {
     return squared < 100.0 ? squared : std::numeric_limits<double>::infinity();
   });
   std::size_t started_without = 0;
+  std::size_t missed = 0;
   for (Seed seed = 1; seed <= 30; ++seed) {
     Pso pso;
     pso.initialize(problem, {}, seed);
     if (std::isfinite(pso.best().fitness)) continue;
     ++started_without;
     for (int i = 0; i < 200; ++i) pso.step();
-    EXPECT_TRUE(std::isfinite(pso.best().fitness)) << "seed " << seed;
+    missed += !std::isfinite(pso.best().fitness);
   }
   EXPECT_GT(started_without, 0u);
+  // A swarm can miss the disc by chance: about 1 in 800 of these does, and which ones may differ between platforms, as
+  // rounding does. Before the fix, 7 of the 30 seeds missed it.
+  EXPECT_LE(missed, 2u);
 }
