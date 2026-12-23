@@ -29,6 +29,29 @@ class SnapshotRecorder : public Observer {
   std::vector<Population> at_phase;
 };
 
+// The operator tests below compare a sample mean with its exact expectation. The tolerance is five standard errors,
+// computed from the sample size and the known distribution, so a correct operator misses it in about one
+// comparison in a million.
+double tolerance(double variance, std::size_t samples) {
+  return 5.0 * std::sqrt(variance / static_cast<double>(samples));
+}
+
+double mean(const std::vector<double>& v) {
+  double sum = 0.0;
+  for (double x : v) sum += x;
+  return sum / static_cast<double>(v.size());
+}
+
+// One agent channel after one step of 1000 agents without elites, so every row is a child.
+std::vector<double> channel_after_step(const char* channel, const char* param, double value, std::size_t bits) {
+  Ga ga;
+  ga.initialize(benchmarks::sphere(2),
+                Params().set("population_size", 1000).set("elitism", 0)
+                    .set("bits_per_dimension", static_cast<double>(bits)).set(param, value), 1);
+  ga.step();
+  return ga.population().channel(channel)->data;
+}
+
 }  // namespace
 
 TEST(Ga, DecodeExtremes) {
@@ -221,6 +244,81 @@ TEST(Ga, ObserverCanRebuildEveryChild) {
   EXPECT_GT(crossed, 0u);
   EXPECT_GT(copied, 0u);
   EXPECT_GT(flipped, 0u);
+}
+
+TEST(Ga, TournamentSizeSetsSelectionPressure) {
+  const std::size_t n = 1000;
+  for (int size : {2, 10}) {
+    Ga ga;
+    ga.initialize(benchmarks::sphere(2),
+                  Params().set("population_size", 1000).set("elitism", 0).set("tournament_size", size), 1);
+    std::vector<double> sorted = ga.population().fitness;
+    const std::vector<double> fitness = sorted;
+    std::sort(sorted.begin(), sorted.end());
+    ga.step();
+    const auto parents = ga.population().channel("parents")->data;
+
+    // The winner's rank (0 is the best) is the lowest of `size` uniform draws: P(rank >= r) = ((n - r) / n)^size.
+    double expected = 0.0, square = 0.0;
+    for (std::size_t r = 1; r < n; ++r) {
+      const double at_least = std::pow(static_cast<double>(n - r) / static_cast<double>(n), size);
+      expected += at_least;
+      square += static_cast<double>(2 * r - 1) * at_least;
+    }
+    for (std::size_t which : {std::size_t{0}, std::size_t{1}}) {
+      SCOPED_TRACE(testing::Message() << "tournament_size " << size << " parent " << which + 1);
+      std::vector<double> ranks;
+      for (std::size_t i = 0; i < n; ++i) {
+        const double f = fitness[static_cast<std::size_t>(parents[i * 2 + which])];
+        ranks.push_back(static_cast<double>(std::lower_bound(sorted.begin(), sorted.end(), f) - sorted.begin()));
+      }
+      EXPECT_NEAR(mean(ranks), expected, tolerance(square - expected * expected, n));
+    }
+  }
+}
+
+TEST(Ga, CutIsUniformOverEveryInnerPosition) {
+  const std::size_t total = 8;
+  std::vector<std::size_t> seen(total, 0);
+  for (double cut : channel_after_step("crossover_point", "crossover_rate", 1.0, total / 2)) {
+    ASSERT_TRUE(cut >= 0.0 && cut < static_cast<double>(total)) << cut;
+    ++seen[static_cast<std::size_t>(cut)];
+  }
+  EXPECT_EQ(seen[0], 0u);
+  const double p = 1.0 / static_cast<double>(total - 1);
+  for (std::size_t cut = 1; cut < total; ++cut) {
+    EXPECT_GT(seen[cut], 0u) << "cut " << cut;
+    EXPECT_NEAR(static_cast<double>(seen[cut]) / 1000.0, p, tolerance(p * (1.0 - p), 1000)) << "cut " << cut;
+  }
+}
+
+TEST(Ga, CrossoverRateSetsShareOfCrossedChildren) {
+  for (double rate : {0.0, 0.3}) {
+    std::vector<double> crossed;
+    for (double cut : channel_after_step("crossover_point", "crossover_rate", rate, 16)) {
+      crossed.push_back(cut > 0.0 ? 1.0 : 0.0);
+    }
+    // At rate 0 the tolerance is 0: no child may be crossed.
+    EXPECT_NEAR(mean(crossed), rate, tolerance(rate * (1.0 - rate), crossed.size())) << "rate " << rate;
+  }
+}
+
+TEST(Ga, MutationRateSetsShareOfFlippedBits) {
+  for (double rate : {0.0, 0.1, 1.0}) {
+    const auto flips = channel_after_step("mutated_bits", "mutation_rate", rate, 16);
+    // At rates 0 and 1 the tolerance is 0: no bit or every bit flips.
+    EXPECT_NEAR(mean(flips), rate, tolerance(rate * (1.0 - rate), flips.size())) << "rate " << rate;
+  }
+}
+
+TEST(Ga, EqualFitnessKeepsLowestRows) {
+  const ContinuousProblem flat("flat", {-1.0}, {1.0}, [](const std::vector<double>&) { return 1.0; });
+  Ga ga;
+  ga.initialize(flat, Params().set("population_size", 10).set("elitism", 3), 1);
+  for (int s = 0; s < 5; ++s) {
+    ga.step();
+    EXPECT_EQ(ga.population().roles, (std::vector<std::uint8_t>{0, 0, 0, 1, 1, 1, 1, 1, 1, 1}));
+  }
 }
 
 TEST(Ga, NanObjectiveNeverWins) {

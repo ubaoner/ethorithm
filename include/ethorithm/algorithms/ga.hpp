@@ -20,7 +20,8 @@ namespace ethorithm {
 // population() always carries these agent channels, with or without explain recording:
 //   "chromosome"       all bits of the agent, dimension after dimension, most significant bit first.
 //   "parents"          rows of parent 1 and parent 2 in the population as it was BEFORE the step; they may be the
-//                      same row. An elite points to itself twice.
+//                      same row. An elite points to itself twice, but so can a child whose two tournaments were both
+//                      won by its own row: only the role tells an elite.
 //   "crossover_point"  index of the first bit taken from parent 2; 0 means no crossover, a copy of parent 1.
 //   "mutated_bits"     1 for every bit flipped after crossover, else 0.
 // Before the first step there is no family tree yet: every agent has role "offspring" and points to itself, with
@@ -29,8 +30,9 @@ namespace ethorithm {
 // During a step, positions, fitness, roles and "chromosome" stay those of the old population until the
 // `replacement` phase has run. The other three channels describe the new one: "parents" from the `crossover` phase
 // on, "crossover_point" from `mutation` on and "mutated_bits" from `evaluate` on; from `crossover` on they are 0
-// until then. So an observer in `evaluate` or `replacement` can rebuild each child from its parents' bits. best()
-// counts the children as soon as `evaluate` has run.
+// until then. So an observer in `evaluate` or `replacement` can rebuild each child from its parents' bits. The new
+// roles, and with them which agents are the step's elites, appear only once `replacement` has run. best() counts
+// the children as soon as `evaluate` has run.
 class Ga : public ContinuousOptimizer {
  public:
   std::string_view id() const override { return "ga"; }

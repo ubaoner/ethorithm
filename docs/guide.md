@@ -80,9 +80,9 @@ const auto pop = pso.population();  // keep the snapshot: channel() points into 
 const auto* social = pop.channel("explain_social");
 ```
 
-Once explain is on and the optimizer is initialized, all its explain channels exist. They are zero-filled until the next step, also when you switch explain on in the middle of a run.
+Once explain is on and the optimizer is initialized, all its `explain_*` channels exist. These are zero-filled until the next step, also when you switch explain on in the middle of a run.
 
-To draw where the children of `ga` come from, keep the snapshot from before the step, because `parents` refers to its rows. Or read `population()` in an observer when `evaluate` starts: until `replacement` has run, `chromosome`, positions and fitness are still the old population's, while the other three channels already describe the children. Before the first step, every agent points to itself.
+To draw where the children of `ga` come from, keep the snapshot from before the step, because `parents` refers to its rows. Or read `population()` in an observer when `evaluate` starts: until `replacement` has run, `chromosome`, positions, fitness and roles are still the old population's, while the other three channels already describe the children. The new roles appear only after `replacement`. Use them to find the elites: an agent that points to itself need not be one, because a child can have the same parent twice, and that parent can be its own row. Before the first step, every agent points to itself.
 
 `explain_choices` is by far the largest channel: ants * (n-1) * n doubles of 8 bytes. With 20 ants and 1,000 stops that is 20 * 999 * 1,000 * 8 bytes, about 160 MB, and every `population()` snapshot copies it.
 
