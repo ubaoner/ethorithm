@@ -1,4 +1,5 @@
 #include <iostream>
+#include <sstream>
 #include <stdexcept>
 
 #include <ethorithm/ethorithm.hpp>
@@ -16,6 +17,19 @@ int main() {
     return 1;
   }
   std::cout << "proven 20-stop tour: " << bnb.best_length() << "\n";
+
+  // v0.5.0: MAX-MIN ants on the same tour, and a map in the TSPLIB format.
+  ethorithm::Mmas ants;
+  ants.initialize(tour, {}, 1);
+  for (int round = 0; round < 10; ++round) ants.step();
+  std::cout << "mmas: " << ants.best().fitness << "\n";
+  if (ants.best().fitness < bnb.best_length() - 1e-9 || ants.best().fitness > 1.1 * bnb.best_length()) return 1;
+  std::istringstream file(
+      "TYPE: TSP\nDIMENSION: 4\nEDGE_WEIGHT_TYPE: EUC_2D\nNODE_COORD_SECTION\n1 0 0\n2 3 0\n3 3 4\n4 0 4\nEOF\n");
+  const auto map = ethorithm::tsplib::read(file);
+  std::cout << "tsplib: " << map.size() << " stops, length " << map.tour_length({0, 1, 2, 3}) << "\n";
+  if (map.tour_length({0, 1, 2, 3}) != 14.0) return 1;
+
   auto pso = ethorithm::make_continuous("pso");
   try {
     pso->initialize(ethorithm::benchmarks::sphere(), ethorithm::Params().set("bogus", 1), 1);
