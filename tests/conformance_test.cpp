@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <limits>
@@ -65,6 +66,25 @@ void run_steps(OptimizerBase& o, int n) {
   for (int i = 0; i < n; ++i) o.step();
 }
 
+void expect_same_population(const Population& a, const Population& b) {
+  EXPECT_EQ(a.positions, b.positions);
+  EXPECT_EQ(a.fitness, b.fitness);
+  EXPECT_EQ(a.roles, b.roles);
+  ASSERT_EQ(a.channels.size(), b.channels.size());
+  for (std::size_t c = 0; c < a.channels.size(); ++c) {
+    EXPECT_EQ(a.channels[c].name, b.channels[c].name);
+    EXPECT_EQ(a.channels[c].data, b.channels[c].data) << a.channels[c].name;
+  }
+}
+
+std::vector<AlgorithmInfo> continuous_algorithms() {
+  std::vector<AlgorithmInfo> list;
+  for (const auto& info : algorithms()) {
+    if (info.kind == ProblemKind::Continuous) list.push_back(info);
+  }
+  return list;
+}
+
 }  // namespace
 
 namespace ethorithm {
@@ -114,17 +134,18 @@ TEST_P(Conformance, ReuseEqualsFresh) {
   reused.initialize({}, 3);
   run_steps(reused.opt(), 5);
   reused.initialize({}, 9);
-  run_steps(reused.opt(), 4);
-
   Subject fresh(GetParam());
   fresh.initialize({}, 9);
+  expect_same_population(reused.opt().population(), fresh.opt().population());
+
+  run_steps(reused.opt(), 4);
   run_steps(fresh.opt(), 4);
 
   EXPECT_EQ(reused.opt().iteration(), fresh.opt().iteration());
   EXPECT_EQ(reused.opt().evaluations(), fresh.opt().evaluations());
   EXPECT_EQ(reused.opt().best().fitness, fresh.opt().best().fitness);
   EXPECT_EQ(reused.opt().best().position, fresh.opt().best().position);
-  EXPECT_EQ(reused.opt().population().positions, fresh.opt().population().positions);
+  expect_same_population(reused.opt().population(), fresh.opt().population());
 }
 
 TEST_P(Conformance, PopulationShapesConsistent) {
@@ -144,6 +165,49 @@ TEST_P(Conformance, PopulationShapesConsistent) {
 
 INSTANTIATE_TEST_SUITE_P(
     AllAlgorithms, Conformance, ::testing::ValuesIn(algorithms()),
+    [](const ::testing::TestParamInfo<AlgorithmInfo>& info) { return info.param.id; });
+
+class ContinuousConformance : public ::testing::TestWithParam<AlgorithmInfo> {};
+
+// Two dimensions whose bounds do not even overlap, so using one's bounds for the other shows at once. On the second
+// objective nothing is ever finite, and best() must still be a point inside the bounds.
+TEST_P(ContinuousConformance, KeepsEachDimensionInItsOwnBounds) {
+  const std::vector<double> lower = {-1.0, 100.0}, upper = {1.0, 300.0};
+  const std::vector<ContinuousProblem::Objective> objectives = {
+      [](const std::vector<double>& x) { return x[0] * x[0] + (x[1] - 200.0) * (x[1] - 200.0) / 1e4; },
+      [](const std::vector<double>&) { return std::numeric_limits<double>::infinity(); }};
+  for (std::size_t o = 0; o < objectives.size(); ++o) {
+    SCOPED_TRACE(testing::Message() << "objective " << o);
+    auto optimizer = make_continuous(GetParam().id);
+    optimizer->initialize(ContinuousProblem("uneven", lower, upper, objectives[o]), {}, 1);
+    std::vector<double> lowest = upper, highest = lower;
+    for (int s = 0; s <= 200; ++s) {
+      if (s > 0) optimizer->step();
+      const Population pop = optimizer->population();
+      const Solution best = optimizer->best();
+      ASSERT_EQ(best.position.size(), 2u);
+      std::vector<const std::vector<double>*> point_sets = {&pop.positions, &best.position};
+      if (const Channel* food = pop.channel("food_positions")) point_sets.push_back(&food->data);
+      for (const auto* points : point_sets) {
+        for (std::size_t i = 0; i < points->size(); ++i) {
+          const std::size_t d = i % 2;
+          const double x = (*points)[i];
+          ASSERT_TRUE(x >= lower[d] && x <= upper[d]) << "step " << s << " dimension " << d << ": " << x;
+          lowest[d] = std::min(lowest[d], x);
+          highest[d] = std::max(highest[d], x);
+        }
+      }
+    }
+    for (std::size_t d = 0; d < 2; ++d) {
+      const double middle = 0.5 * (lower[d] + upper[d]);
+      EXPECT_LT(lowest[d], middle) << "dimension " << d;
+      EXPECT_GT(highest[d], middle) << "dimension " << d;
+    }
+  }
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    ContinuousAlgorithms, ContinuousConformance, ::testing::ValuesIn(continuous_algorithms()),
     [](const ::testing::TestParamInfo<AlgorithmInfo>& info) { return info.param.id; });
 
 TEST(Registry, ListsAlgorithmsInStableOrder) {

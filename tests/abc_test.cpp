@@ -61,16 +61,51 @@ ContinuousProblem flat(std::size_t dims) {
                            [](const std::vector<double>&) { return 1.0; });
 }
 
+// A flat objective with different bounds in every dimension.
+ContinuousProblem uneven_box() {
+  return ContinuousProblem("uneven", {-1.0, 100.0, -30.0}, {1.0, 300.0, -20.0},
+                           [](const std::vector<double>&) { return 1.0; });
+}
+
+// The points, one after another, are uniform in the problem's bounds and their coordinates are independent.
+void expect_uniform(const std::vector<double>& points, const ContinuousProblem& problem) {
+  const std::size_t dims = problem.dimensions(), count = points.size() / dims;
+  std::vector<double> offsets;
+  for (std::size_t i = 0; i < points.size(); ++i) {
+    const double lo = problem.lower()[i % dims], hi = problem.upper()[i % dims];
+    ASSERT_TRUE(points[i] >= lo && points[i] <= hi) << points[i];
+    offsets.push_back((points[i] - lo) / (hi - lo) - 0.5);
+  }
+  // Uniform in [-1/2, 1/2]: mean 0, variance 1/12; the square has variance 1/80 - 1/144 = 1/180. The product of two
+  // independent ones has mean 0 and variance 1/144.
+  for (std::size_t d = 0; d < dims; ++d) {
+    SCOPED_TRACE(testing::Message() << "dimension " << d);
+    std::vector<double> column, squares;
+    for (std::size_t i = 0; i < count; ++i) {
+      column.push_back(offsets[i * dims + d]);
+      squares.push_back(column.back() * column.back());
+    }
+    EXPECT_NEAR(mean(column), 0.0, tolerance(1.0 / 12.0, count));
+    EXPECT_NEAR(mean(squares), 1.0 / 12.0, tolerance(1.0 / 180.0, count));
+    for (std::size_t other = 0; other < d; ++other) {
+      std::vector<double> products;
+      for (std::size_t i = 0; i < count; ++i) products.push_back(column[i] * offsets[i * dims + other]);
+      EXPECT_NEAR(mean(products), 0.0, tolerance(1.0 / 144.0, count)) << "with dimension " << other;
+    }
+  }
+}
+
 std::size_t scouts(const Population& pop) {
   return static_cast<std::size_t>(std::count(pop.roles.begin(), pop.roles.end(), SCOUT));
 }
 
 // Gives the sources the listed objective values and every later point a worse one, so no move is kept.
-ContinuousProblem fixed_values(const std::vector<double>& values) {
+ContinuousProblem fixed_values(const std::vector<double>& values, std::size_t dims = 1) {
   std::size_t calls = 0;
-  return ContinuousProblem("fixed", {-1.0}, {3.0}, [values, calls](const std::vector<double>&) mutable {
-    return calls < values.size() ? values[calls++] : INF;
-  });
+  return ContinuousProblem("fixed", std::vector<double>(dims, -1.0), std::vector<double>(dims, 3.0),
+                           [values, calls](const std::vector<double>&) mutable {
+                             return calls < values.size() ? values[calls++] : INF;
+                           });
 }
 
 // How many onlookers chose each source while the sources keep the given objective values.
@@ -406,84 +441,95 @@ TEST(Abc, EveryDimensionIsEquallyLikely) {
   }
 }
 
-// With two sources the partner is known, so phi can be read from each move.
+// With two sources the partner is known, so phi can be read from each move. Both kinds of bees are checked on their
+// own: opposite errors would cancel.
 TEST(Abc, PhiIsUniformInBothDirectionsAndClampedAtTheBounds) {
   const auto problem = flat(1);
   const double lo = problem.lower()[0], hi = problem.upper()[0];
-  std::vector<double> away, phis, squares, clamped_excess;
-  double clamped_variance = 0.0;
-  for (Seed seed = 1; seed <= 100; ++seed) {
-    Abc abc;
-    abc.initialize(problem, Params().set("food_sources", 2).set("limit", 1000), seed);
-    const std::vector<double> food = data(abc.population(), "food_positions");
-    for (int s = 0; s < 20; ++s) {
-      abc.step();
-      const Population pop = abc.population();
-      for (std::size_t bee = 0; bee < 4; ++bee) {
-        const auto source = static_cast<std::size_t>(data(pop, "source_index")[bee]);
-        const double from = food[source], gap = from - food[1 - source], to = pop.positions[bee];
-        const double phi = (to - from) / gap;
-        away.push_back(phi > 0.0 ? 1.0 : 0.0);
-        const double room = gap > 0.0 ? hi - from : from - lo;
-        if (room >= std::fabs(gap)) {  // no phi leads out of the bounds
-          phis.push_back(phi);
-          squares.push_back(phi * phi);
-        } else {  // phi above room / |gap| would, and then the bee must stand on the bound
-          const double p = 0.5 * (1.0 - room / std::fabs(gap));
-          clamped_excess.push_back((to == (gap > 0.0 ? hi : lo) ? 1.0 : 0.0) - p);
-          clamped_variance += p * (1.0 - p);
+  for (const std::uint8_t role : {EMPLOYED, ONLOOKER}) {
+    SCOPED_TRACE(testing::Message() << "role " << int{role});
+    std::vector<double> away, phis, squares, clamped_excess;
+    double clamped_variance = 0.0;
+    for (Seed seed = 1; seed <= 100; ++seed) {
+      Abc abc;
+      abc.initialize(problem, Params().set("food_sources", 2).set("limit", 1000), seed);
+      const std::vector<double> food = data(abc.population(), "food_positions");
+      for (int s = 0; s < 20; ++s) {
+        abc.step();
+        const Population pop = abc.population();
+        for (std::size_t bee = 0; bee < 4; ++bee) {
+          if (pop.roles[bee] != role) continue;
+          const auto source = static_cast<std::size_t>(data(pop, "source_index")[bee]);
+          const double from = food[source], gap = from - food[1 - source], to = pop.positions[bee];
+          const double phi = (to - from) / gap;
+          away.push_back(phi > 0.0 ? 1.0 : 0.0);
+          const double room = gap > 0.0 ? hi - from : from - lo;
+          if (room >= std::fabs(gap)) {  // no phi leads out of the bounds
+            phis.push_back(phi);
+            squares.push_back(phi * phi);
+          } else {  // phi above room / |gap| would, and then the bee must stand on the bound
+            const double p = 0.5 * (1.0 - room / std::fabs(gap));
+            clamped_excess.push_back((to == (gap > 0.0 ? hi : lo) ? 1.0 : 0.0) - p);
+            clamped_variance += p * (1.0 - p);
+          }
         }
       }
     }
+    ASSERT_GT(phis.size(), 1000u);
+    ASSERT_GT(clamped_excess.size(), 1000u);
+    // Uniform in [-1, 1]: mean 0, variance 1/3; its square has mean 1/3 and variance 1/5 - 1/9.
+    EXPECT_NEAR(mean(away), 0.5, tolerance(0.25, away.size()));
+    EXPECT_NEAR(mean(phis), 0.0, tolerance(1.0 / 3.0, phis.size()));
+    EXPECT_NEAR(mean(squares), 1.0 / 3.0, tolerance(4.0 / 45.0, squares.size()));
+    EXPECT_NEAR(mean(clamped_excess), 0.0,
+                tolerance(clamped_variance / static_cast<double>(clamped_excess.size()), clamped_excess.size()));
   }
-  ASSERT_GT(phis.size(), 1000u);
-  ASSERT_GT(clamped_excess.size(), 1000u);
-  // Uniform in [-1, 1]: mean 0, variance 1/3; its square has mean 1/3 and variance 1/5 - 1/9.
-  EXPECT_NEAR(mean(away), 0.5, tolerance(0.25, away.size()));
-  EXPECT_NEAR(mean(phis), 0.0, tolerance(1.0 / 3.0, phis.size()));
-  EXPECT_NEAR(mean(squares), 1.0 / 3.0, tolerance(4.0 / 45.0, squares.size()));
-  EXPECT_NEAR(mean(clamped_excess), 0.0,
-              tolerance(clamped_variance / static_cast<double>(clamped_excess.size()), clamped_excess.size()));
 }
 
 // The step |phi| * |x_i - x_k| has mean |x_i - x_k| / 2 for a given k, so its mean over many moves tells whether all
-// other sources are drawn equally often, the better ones too. Only sources no move can take out of the bounds are used.
+// other sources are drawn equally often, the better ones too. Each dimension is checked on its own, because the
+// partner must not depend on it. Only coordinates no move can take out of the bounds are used.
 TEST(Abc, PartnerIsUniformAmongTheOtherSources) {
-  const std::size_t n = 5;
-  const auto problem = fixed_values({0.0, 1.0, 2.0, 3.0, 4.0});
+  const std::size_t n = 5, dims = 2;
+  const auto problem = fixed_values({0.0, 1.0, 2.0, 3.0, 4.0}, dims);
   double excess = 0.0, variance = 0.0;
   std::size_t used = 0;
-  for (Seed seed = 1; seed <= 200; ++seed) {
+  for (Seed seed = 1; seed <= 100; ++seed) {
     Abc abc;
     abc.initialize(problem, Params().set("food_sources", 5).set("limit", 1000), seed);
     const std::vector<double> food = data(abc.population(), "food_positions");
-    std::vector<double> steps(n, 0.0), moves(n, 0.0);
-    for (int s = 0; s < 100; ++s) {
+    std::vector<double> steps(n * dims, 0.0), moves(n * dims, 0.0);
+    for (int s = 0; s < 200; ++s) {
       abc.step();
       const Population pop = abc.population();
       for (std::size_t bee = 0; bee < 2 * n; ++bee) {
         const auto source = static_cast<std::size_t>(data(pop, "source_index")[bee]);
-        steps[source] += std::fabs(pop.positions[bee] - food[source]);
-        ++moves[source];
+        for (std::size_t d = 0; d < dims; ++d) {
+          const double step = std::fabs(pop.positions[bee * dims + d] - food[source * dims + d]);
+          if (step == 0.0) continue;  // the bee moved in the other dimension
+          steps[source * dims + d] += step;
+          ++moves[source * dims + d];
+        }
       }
     }
-    for (std::size_t i = 0; i < n; ++i) {
+    for (std::size_t c = 0; c < n * dims; ++c) {
+      const std::size_t d = c % dims;
       double farthest = 0.0, sum = 0.0, squares = 0.0;
       for (std::size_t k = 0; k < n; ++k) {
-        const double gap = std::fabs(food[i] - food[k]);
+        const double gap = std::fabs(food[c] - food[k * dims + d]);
         farthest = std::max(farthest, gap);
         sum += gap;
         squares += gap * gap;
       }
-      if (food[i] - farthest < problem.lower()[0] || food[i] + farthest > problem.upper()[0]) continue;
+      if (food[c] - farthest < problem.lower()[d] || food[c] + farthest > problem.upper()[d]) continue;
       ++used;
       const double others = static_cast<double>(n - 1);
       const double expected = sum / others / 2.0;
       const double step_variance = squares / others / 3.0 - expected * expected;
-      EXPECT_NEAR(steps[i] / moves[i], expected, tolerance(step_variance, static_cast<std::size_t>(moves[i])))
-          << "seed " << seed << " source " << i;
-      excess += steps[i] - moves[i] * expected;
-      variance += moves[i] * step_variance;
+      EXPECT_NEAR(steps[c] / moves[c], expected, tolerance(step_variance, static_cast<std::size_t>(moves[c])))
+          << "seed " << seed << " source " << c / dims << " dimension " << d;
+      excess += steps[c] - moves[c] * expected;
+      variance += moves[c] * step_variance;
     }
   }
   ASSERT_GT(used, 50u);
@@ -542,29 +588,55 @@ TEST(Abc, OnlookerWeightsAreTakenWhenThePhaseStarts) {
   EXPECT_NEAR(followers / static_cast<double>(n - 1), p, tolerance(p * (1.0 - p), n - 1));
 }
 
+TEST(Abc, SourcesStartAnywhereInTheBounds) {
+  const auto problem = uneven_box();
+  std::vector<double> starts;
+  for (Seed seed = 1; seed <= 4; ++seed) {
+    Abc abc;
+    abc.initialize(problem, Params().set("food_sources", 500), seed);
+    const std::vector<double> food = data(abc.population(), "food_positions");
+    starts.insert(starts.end(), food.begin(), food.end());
+  }
+  expect_uniform(starts, problem);
+}
+
 TEST(Abc, ScoutsLandAnywhereInTheBounds) {
-  const auto problem = flat(2);
+  const auto problem = uneven_box();
+  const std::size_t dims = problem.dimensions();
   Abc abc;
   abc.initialize(problem, Params().set("food_sources", 2).set("limit", 1), 1);
-  std::vector<std::vector<double>> offsets(2), squares(2);
+  std::vector<double> landings;
   for (int s = 0; s < 2000; ++s) {
     abc.step();
     const Population pop = abc.population();
-    for (std::size_t bee = 0; bee < pop.size(); ++bee) {
-      if (pop.roles[bee] != SCOUT) continue;
-      for (std::size_t d = 0; d < 2; ++d) {
-        const double offset = (pop.positions[bee * 2 + d] - problem.lower()[d]) / 4.0 - 0.5;
-        offsets[d].push_back(offset);
-        squares[d].push_back(offset * offset);
-      }
+    for (std::size_t i = 0; i < pop.positions.size(); ++i) {
+      if (pop.roles[i / dims] == SCOUT) landings.push_back(pop.positions[i]);
     }
   }
-  // Uniform in [-1/2, 1/2]: mean 0, variance 1/12; its square has variance 1/80 - 1/144 = 1/180.
-  for (std::size_t d = 0; d < 2; ++d) {
-    ASSERT_GT(offsets[d].size(), 1000u);
-    EXPECT_NEAR(mean(offsets[d]), 0.0, tolerance(1.0 / 12.0, offsets[d].size()));
-    EXPECT_NEAR(mean(squares[d]), 1.0 / 12.0, tolerance(1.0 / 180.0, squares[d].size()));
+  ASSERT_GT(landings.size(), 1000u * dims);
+  expect_uniform(landings, problem);
+}
+
+TEST(Abc, BestKeepsTheFirstOfEqualPoints) {
+  Abc abc;
+  abc.initialize(flat(2), Params().set("limit", 1), 1);
+  const std::vector<double> food = data(abc.population(), "food_positions");
+  const std::vector<double> first(food.begin(), food.begin() + 2);
+  for (int s = 0; s <= 20; ++s) {
+    if (s > 0) abc.step();
+    EXPECT_EQ(abc.best().position, first) << "step " << s;
   }
+}
+
+TEST(Abc, ReinitializingClearsTheScout) {
+  Abc abc;
+  // Two sources with limit 1: the first step always ends with a scout.
+  const Params params = Params().set("food_sources", 2).set("limit", 1);
+  abc.initialize(flat(1), params, 1);
+  abc.step();
+  ASSERT_EQ(scouts(abc.population()), 1u);
+  abc.initialize(flat(1), params, 2);
+  EXPECT_EQ(abc.population().roles, (std::vector<std::uint8_t>{EMPLOYED, EMPLOYED, ONLOOKER, ONLOOKER}));
 }
 
 TEST(Abc, ScoutFindCountsForBest) {
