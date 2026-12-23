@@ -2,7 +2,7 @@
 
 ## 0.7.0
 
-- Add a Python package in `python/`: every algorithm, the exact solver and the TSPLIB reader, with state as NumPy arrays and your own Python functions as objectives. It needs Python 3.10 or newer. Install it from a checkout with `pip install ./python`.
+- Add a Python package in `python/`: every algorithm, the exact solver and the TSPLIB reader, with state as NumPy arrays and your own Python functions as objectives. It needs Python 3.10 or newer; [python/README.md](python/README.md) shows how to install it.
 - CI builds and tests Python wheels for Linux, macOS and Windows, and the source package.
 - `set_explain(true)` that runs out of memory leaves explain recording off, and the run can go on. The flag stayed on without its storage, and the next step wrote out of bounds.
 

@@ -81,11 +81,13 @@ target_link_libraries(my_app PRIVATE ethorithm::ethorithm)
 
 Tests and examples are off by default when Ethorithm is consumed as a subproject. The benchmark is always off unless you set `ETHORITHM_BUILD_BENCH`.
 
-With `find_package`, install the library first:
+With `find_package`, install the library first. [Build and test](#build-and-test) lists the tools it takes:
 
 ```bash
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DETHORITHM_BUILD_TESTS=OFF -DCMAKE_INSTALL_PREFIX="$HOME/.local"
-cmake --build build && cmake --install build
+git clone https://github.com/ubaoner/ethorithm.git
+cd ethorithm
+cmake -S . -B build-install -G Ninja -DCMAKE_BUILD_TYPE=Release -DETHORITHM_BUILD_TESTS=OFF -DETHORITHM_BUILD_EXAMPLES=OFF -DCMAKE_INSTALL_PREFIX="$HOME/.local"
+cmake --build build-install && cmake --install build-install
 ```
 
 ```cmake
@@ -104,8 +106,12 @@ There is no release on PyPI yet. Install it from a copy of the repository, with 
 
 ```bash
 git clone https://github.com/ubaoner/ethorithm.git
+python3 -m venv venv
+source venv/bin/activate
 pip install ./ethorithm/python
 ```
+
+Debian and Ubuntu need `sudo apt install python3-venv` first. On Windows, the third line is `venv\Scripts\activate`.
 
 ```python
 import ethorithm
@@ -160,4 +166,4 @@ sudo apt install -y clang lld
 
 ## License
 
-MIT, copyright Fadi Labib. See [LICENSE](LICENSE). The two Berlin test fixtures derive from OpenStreetMap data under the ODbL; see [tests/data/README.md](tests/data/README.md).
+MIT, copyright Fadi Labib. See [LICENSE](LICENSE). The two Berlin test fixtures derive from OpenStreetMap data under the ODbL; see [tests/data/README.md](tests/data/README.md). The compiled Python package contains pybind11, under its [BSD licence](python/LICENSE-pybind11.txt).

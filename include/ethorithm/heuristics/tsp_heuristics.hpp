@@ -12,9 +12,9 @@ namespace heuristics {
 
 // Classic tour construction and improvement for symmetric tour problems (cost(i, j) == cost(j, i) within a
 // relative 1e-9; every function throws std::invalid_argument otherwise). Neighbourhoods are the plain O(n^2)
-// ones, except where NeighbourLists shorten them. Every scan runs in a fixed order, so results are identical
-// across compilers and WebAssembly. A move is taken only when it shortens the tour by more than 1e-9 x its
-// length.
+// ones, except where NeighbourLists shorten them. Every scan runs in a fixed order, so the same build gives
+// the same result; another compiler or platform may round differently. A move is taken only when it shortens the
+// tour by more than 1e-9 x its length.
 // Tours given to the improvers must be permutations of [0, n) (std::invalid_argument otherwise); they come
 // back rotated so that stop 0 is first.
 

@@ -12,8 +12,12 @@ There is no release on PyPI yet. Install it from a copy of the repository, with 
 
 ```bash
 git clone https://github.com/ubaoner/ethorithm.git
+python3 -m venv venv
+source venv/bin/activate
 pip install ./ethorithm/python
 ```
+
+Debian and Ubuntu need `sudo apt install python3-venv` first. On Windows, the third line is `venv\Scripts\activate`.
 
 <!-- PUBLISH: "will have" becomes "has". -->
 The first release will have ready-made wheels for the standard Python 3.10 to 3.15 on:
@@ -107,7 +111,7 @@ A channel with data for each agent has shape `(agents, k)`, also when `k` is 1. 
 - The same seed gives the same result on the same build.
 - Wrong arguments raise `ValueError` or `TypeError`. Calling `step`, or reading the population or the best result, before `initialize` raises `RuntimeError`.
 - Stepping a graph problem and `solve_exact` let other Python threads run. An optimizer takes one call at a time; a second one raises `RuntimeError`.
-- A daemon thread that is busy in the library neither delays nor disturbs the end of the program.
+- A daemon thread that is busy in the library normally neither delays nor disturbs the end of the program. In rare cases, such as a finalizer that runs at that moment in Python before 3.14, it can still crash. To be safe, stop your threads and join them first.
 - Ctrl-C stops a long `step(n)` and `solve_exact`. A graph problem's run can go on afterwards as if nothing had happened; in a continuous one, an iteration may be left unfinished, as after an exception in your function.
 
 ## License
