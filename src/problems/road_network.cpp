@@ -206,8 +206,13 @@ void StopTable::compute(std::size_t p) {
     }
     // path runs q -> p; low -> high means p -> q when p < q.
     if (p < q) std::reverse(path.begin(), path.end());
-    if (route_nodes_.size() + path.size() > static_cast<std::size_t>(NO_ROUTE))
+    const std::size_t needed = route_nodes_.size() + path.size();
+    if (needed > static_cast<std::size_t>(NO_ROUTE))
       throw std::length_error("StopTable: routes exceed 2^32 nodes");
+    // Grow by a quarter at most: standard libraries differ in how much spare room insert() leaves (up to half
+    // of the block), and the table is meant to stay compact on all of them.
+    if (needed > route_nodes_.capacity())
+      route_nodes_.reserve(std::max(needed, route_nodes_.capacity() + route_nodes_.capacity() / 4));
     route_start_[slot] = static_cast<std::uint32_t>(route_nodes_.size());
     route_size_[slot] = static_cast<std::uint32_t>(path.size());
     route_nodes_.insert(route_nodes_.end(), path.begin(), path.end());

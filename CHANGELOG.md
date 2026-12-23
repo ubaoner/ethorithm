@@ -8,6 +8,7 @@
 - PSO's initial velocities respect `max_velocity_fraction` below 0.1. Runs with 0.1 or more, including the default 0.2, are unchanged.
 - `exact::estimate(n)` stays finite for any `n`: it clamps `n` to 1000 instead of 2000.
 - `exact::BranchAndBound::lower_bound()` returns 0 before the first `run()`. It returned the starting tour's length, which is not a lower bound.
+- `StopTable` keeps at most a quarter of spare room for its routes. Depending on the standard library, it could hold almost twice what the routes need.
 - Add buildable examples in `examples/`: solve a tour, optimize your own function, route on a street network and draw the README picture. CTest runs them when tests are on; `ETHORITHM_BUILD_EXAMPLES` turns them off.
 - Split the documentation: the README is a short introduction, and the details are in `docs/guide.md`.
 - CI also builds and tests on macOS and Windows, and runs the tests under AddressSanitizer and UndefinedBehaviorSanitizer.
