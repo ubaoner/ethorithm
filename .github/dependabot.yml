@@ -1,0 +1,9 @@
+# Keeps the commit hashes of the actions, and the versions in the comments next to them, up to date.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: ci
