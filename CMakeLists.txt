@@ -38,6 +38,7 @@ add_library(ethorithm
   src/algorithms/aco.cpp
   src/algorithms/nearest_untangle.cpp
   src/algorithms/mmas.cpp
+  src/algorithms/ga.cpp
   src/registry.cpp
 )
 add_library(ethorithm::ethorithm ALIAS ethorithm)

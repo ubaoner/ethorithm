@@ -51,7 +51,7 @@ const ethorithm::Channel* velocity = pop.channel("velocity");
 
 ## Explain recording
 
-Explain recording is opt-in and off by default. With `set_explain(true)` (before or after `initialize`), `population()` adds `explain_*` channels showing the numbers behind the most recent step. It never changes the random sequence or the results, and uses no memory while off. `nearest_untangle` has no explain channels.
+Explain recording is opt-in and off by default. With `set_explain(true)` (before or after `initialize`), `population()` adds `explain_*` channels showing the numbers behind the most recent step. It never changes the random sequence or the results, and uses no memory while off. `nearest_untangle` has no explain channels. `ga` needs no recording: `population()` always carries the channels listed for it here.
 
 | Algorithm | Channel | Scope / stride | Meaning |
 |-----------|---------|----------------|---------|
@@ -66,6 +66,10 @@ Explain recording is opt-in and off by default. With `set_explain(true)` (before
 | `mmas` | `explain_deposit` | agent / 1 | Pheromone amount the ant deposits: 0 for all but the round's best ant, and for that one too when the best tour so far deposits |
 | `mmas` | `explain_raw_tours` | agent / n | As for `aco` |
 | `mmas` | `explain_deposit_source` | global / 1 | Which tour deposits: 0 the round's best, 1 the best so far |
+| `ga` | `chromosome` | agent / bits | All bits of the agent, dimension after dimension, most significant bit first; bits = dimensions * `bits_per_dimension` |
+| `ga` | `parents` | agent / 2 | Rows of both parents in the population before the step; an elite points to itself |
+| `ga` | `crossover_point` | agent / 1 | Index of the first bit from the second parent; 0 means a copy of the first |
+| `ga` | `mutated_bits` | agent / bits | 1.0 if mutation flipped that bit, else 0.0 |
 
 ```cpp
 ethorithm::Pso pso;
@@ -77,6 +81,8 @@ const auto* social = pop.channel("explain_social");
 ```
 
 Once explain is on and the optimizer is initialized, all its explain channels exist. They are zero-filled until the next step, also when you switch explain on in the middle of a run.
+
+To draw where the children of `ga` come from, keep the snapshot from before the step, because `parents` refers to its rows. Or read `population()` in an observer when `evaluate` starts: until `replacement` has run, `chromosome`, positions and fitness are still the old population's, while the other three channels already describe the children. Before the first step, every agent points to itself.
 
 `explain_choices` is by far the largest channel: ants * (n-1) * n doubles of 8 bytes. With 20 ants and 1,000 stops that is 20 * 999 * 1,000 * 8 bytes, about 160 MB, and every `population()` snapshot copies it.
 

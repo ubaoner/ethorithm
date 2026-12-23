@@ -148,11 +148,12 @@ INSTANTIATE_TEST_SUITE_P(
 
 TEST(Registry, ListsAlgorithmsInStableOrder) {
   auto list = algorithms();
-  ASSERT_EQ(list.size(), 4u);
+  ASSERT_EQ(list.size(), 5u);
   EXPECT_EQ(list[0].id, "pso");
   EXPECT_EQ(list[1].id, "aco");
   EXPECT_EQ(list[2].id, "nearest_untangle");
   EXPECT_EQ(list[3].id, "mmas");
+  EXPECT_EQ(list[4].id, "ga");
 }
 
 TEST(Registry, UnknownIdThrows) {

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Add the `ga` optimizer (`Family::Evolutionary`): a genetic algorithm for continuous problems, with binary chromosomes, tournament selection, single-point crossover, bit-flip mutation and elitism. The channels `chromosome`, `parents`, `crossover_point` and `mutated_bits` show how each individual came about; they are published with or without explain recording. A NaN objective value counts as infinity.
+
 ## 0.5.0
 
 - Add the `mmas` optimizer (`Family::Ants`): MAX-MIN Ant System. One tour lays pheromone per iteration, and every trail stays within limits published in the `trail_limits` channel. Its explain channels are ACO's plus `explain_deposit_source`. It takes the same `local_search` parameter as ACO.

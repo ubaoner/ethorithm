@@ -4,6 +4,7 @@
 #include <string>
 
 #include "ethorithm/algorithms/aco.hpp"
+#include "ethorithm/algorithms/ga.hpp"
 #include "ethorithm/algorithms/mmas.hpp"
 #include "ethorithm/algorithms/nearest_untangle.hpp"
 #include "ethorithm/algorithms/pso.hpp"
@@ -16,11 +17,13 @@ std::vector<AlgorithmInfo> algorithms() {
       {"aco", "Ant Colony Optimization", Family::Ants, ProblemKind::Graph},
       {"nearest_untangle", "Nearest Neighbour + Local Search", Family::Heuristic, ProblemKind::Graph},
       {"mmas", "MAX-MIN Ant System", Family::Ants, ProblemKind::Graph},
+      {"ga", "Genetic Algorithm", Family::Evolutionary, ProblemKind::Continuous},
   };
 }
 
 std::unique_ptr<ContinuousOptimizer> make_continuous(std::string_view id) {
   if (id == "pso") return std::make_unique<Pso>();
+  if (id == "ga") return std::make_unique<Ga>();
   for (const auto& a : algorithms()) {
     if (a.id == id) {
       throw std::invalid_argument("registry: algorithm '" + std::string(id) +
