@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <cstddef>
+#include <new>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -239,6 +240,51 @@ TEST(Optimizer, ThrowingDoInitializeLeavesUninitialized) {
   used.initialize(benchmarks::sphere(), Params().set("samples", 3), 2);
   EXPECT_NO_THROW(used.step());
   EXPECT_EQ(used.evaluations(), 3u);
+}
+
+namespace {
+
+// RandomSearch with explain storage of two parts, the second of which may fail to allocate.
+class ThrowingExplain : public RandomSearch {
+ public:
+  bool fail = false;
+  std::vector<double> first;
+  std::vector<double> second;
+
+ protected:
+  void on_explain_changed() override {
+    if (!explain()) {
+      first.clear();
+      second.clear();
+      return;
+    }
+    first.assign(4, 0.0);
+    if (fail) throw std::bad_alloc();
+    second.assign(4, 0.0);
+  }
+  void do_step() override {
+    if (explain()) second.at(3) = 1.0;  // throws without storage
+    RandomSearch::do_step();
+  }
+};
+
+}  // namespace
+
+TEST(Optimizer, FailedSetExplainLeavesItOff) {
+  ThrowingExplain search;
+  search.initialize(benchmarks::sphere(), Params(), 1);
+  search.fail = true;
+  EXPECT_THROW(search.set_explain(true), std::bad_alloc);
+  EXPECT_FALSE(search.explain());
+  EXPECT_TRUE(search.first.empty());
+  EXPECT_NO_THROW(search.step());
+
+  // The next call tries again.
+  search.fail = false;
+  search.set_explain(true);
+  EXPECT_TRUE(search.explain());
+  EXPECT_NO_THROW(search.step());
+  EXPECT_EQ(search.second, (std::vector<double>{0.0, 0.0, 0.0, 1.0}));
 }
 
 TEST(Population, ChannelLookup) {

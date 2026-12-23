@@ -2,8 +2,9 @@
 
 #include <cmath>
 #include <cstddef>
-#include <string>
 #include <initializer_list>
+#include <new>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -11,9 +12,12 @@
 #include "ethorithm/algorithms/pso.hpp"
 #include "ethorithm/problems/benchmarks.hpp"
 #include "ethorithm/problems/tsp.hpp"
+#include "ethorithm/registry.hpp"
 #include "ethorithm/version.hpp"
+#include "support/failing_allocation.hpp"
 
 using namespace ethorithm;
+using ethorithm::testing::allocations_before_failure;
 
 namespace {
 Params P(std::initializer_list<std::pair<const char*, double>> kv) {
@@ -212,7 +216,7 @@ TEST(Explain, AcoRawToursMatchChoices) {
       aco.set_explain(true);
       aco.initialize(tsp::random(n, seed), P({{"ant_count", 6}, {"local_search", polish}}), seed);
       for (int s = 0; s < 3; ++s) {
-        SCOPED_TRACE(testing::Message() << "local_search " << polish << " seed " << seed << " step " << s);
+        SCOPED_TRACE(::testing::Message() << "local_search " << polish << " seed " << seed << " step " << s);
         aco.step();
         const auto pop = aco.population();
         const auto ch = need(pop, "explain_choices");
@@ -325,4 +329,47 @@ TEST(Explain, AcoRealFallbackIsUniform) {
   EXPECT_EQ(pop.channel("tour")->data, off.population().channel("tour")->data);
   EXPECT_EQ(on.best().position, off.best().position);
   EXPECT_EQ(on.best().fitness, off.best().fitness);
+}
+
+namespace {
+
+// Lets each allocation of set_explain(true) fail in turn. Afterwards the run must go on as if it was never called.
+template <class Problem>
+void expect_failed_set_explain_changes_nothing(Optimizer<Problem>& optimizer, Optimizer<Problem>& reference,
+                                               const Problem& problem) {
+  optimizer.initialize(problem, {}, 3);
+  reference.initialize(problem, {}, 3);
+  int failures = 0;
+  for (bool failed = true; failed; ++failures) {
+    ASSERT_LT(failures, 100);
+    failed = false;
+    allocations_before_failure = failures;
+    try {
+      optimizer.set_explain(true);
+    } catch (const std::bad_alloc&) {
+      failed = true;
+    }
+    allocations_before_failure = -1;
+    if (!failed) break;
+    ASSERT_FALSE(optimizer.explain()) << "allocation " << failures;
+    optimizer.step();
+    reference.step();
+    EXPECT_FALSE(has_explain_channel(optimizer.population()));
+    EXPECT_EQ(optimizer.population().positions, reference.population().positions);
+    EXPECT_EQ(optimizer.best().position, reference.best().position);
+  }
+  EXPECT_GE(failures, 3);  // one per explain channel
+  EXPECT_TRUE(optimizer.explain());
+  optimizer.step();
+  EXPECT_TRUE(has_explain_channel(optimizer.population()));
+}
+
+}  // namespace
+
+TEST(Explain, RunningOutOfMemoryLeavesItOff) {
+  expect_failed_set_explain_changes_nothing(*make_continuous("pso"), *make_continuous("pso"), benchmarks::sphere());
+  for (const char* id : {"aco", "mmas"}) {
+    SCOPED_TRACE(id);
+    expect_failed_set_explain_changes_nothing(*make_graph(id), *make_graph(id), tsp::circle(8, 5.0));
+  }
 }

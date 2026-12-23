@@ -14,7 +14,21 @@ void OptimizerBase::step() {
 void OptimizerBase::set_explain(bool on) {
   if (explain_ == on) return;
   explain_ = on;
-  if (initialized_) on_explain_changed();
+  if (!initialized_) return;
+  try {
+    on_explain_changed();
+  } catch (...) {
+    // With the flag on and storage missing, the next step would write out of bounds. Off is always safe.
+    explain_ = false;
+    if (on) {
+      try {
+        on_explain_changed();  // releases what was allocated before the failure
+      } catch (...) {
+        // The caller gets the first error.
+      }
+    }
+    throw;
+  }
 }
 
 void OptimizerBase::announce(std::string_view phase) {

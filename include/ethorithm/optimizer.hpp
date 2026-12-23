@@ -41,7 +41,8 @@ class OptimizerBase {
 
   // Opt-in explain recording: when on, population() carries extra channels
   // named "explain_*". Off by default; turning it on never changes the random
-  // sequence or results. May be called before or after initialize.
+  // sequence or results. May be called before or after initialize. If it throws
+  // (out of memory), recording is off and the run can go on.
   void set_explain(bool on);
   bool explain() const { return explain_; }
 
@@ -57,7 +58,8 @@ class OptimizerBase {
   void abort_initialize();                 // back to not-initialized: resets counters, drops rng
   virtual void do_step() = 0;
   // Called by set_explain when the flag changes; derived classes allocate
-  // (zero-filled) or release their explain storage if already initialized.
+  // (zero-filled) or release their explain storage if already initialized. If
+  // allocating throws, it is called once more with explain() false, to release.
   virtual void on_explain_changed() {}
 
  private:

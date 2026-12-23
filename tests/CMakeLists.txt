@@ -8,7 +8,7 @@ FetchContent_MakeAvailable(googletest)
 
 file(GLOB ETHORITHM_TEST_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/*_test.cpp)
 
-add_executable(ethorithm_tests ${ETHORITHM_TEST_SOURCES})
+add_executable(ethorithm_tests ${ETHORITHM_TEST_SOURCES} support/failing_allocation.cpp)
 target_link_libraries(ethorithm_tests PRIVATE ethorithm::ethorithm GTest::gtest_main)
 target_include_directories(ethorithm_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 # The 1-tree is internal (src/detail); held_karp_bound_test checks it directly.
