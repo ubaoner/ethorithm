@@ -1,6 +1,7 @@
 #include "ethorithm/algorithms/pso.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
 #include <stdexcept>
 
@@ -106,6 +107,10 @@ void Pso::do_initialize(const ResolvedParams& params) {
   count_evaluations(count_);
   personal_best_ = positions_;
   personal_best_fitness_ = fitness_;
+  // No number compares below NaN, so a particle that starts on one would never get a personal best.
+  for (double& f : personal_best_fitness_) {
+    if (std::isnan(f)) f = std::numeric_limits<double>::infinity();
+  }
   reset_explain_storage();
 }
 

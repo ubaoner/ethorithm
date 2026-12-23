@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <cstddef>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -158,4 +159,20 @@ TEST(Pso, MinimumParamsRunFinite) {
   pso.initialize(benchmarks::rastrigin(), p, 1);
   for (int i = 0; i < 10; ++i) pso.step();
   EXPECT_TRUE(std::isfinite(pso.best().fitness));
+}
+
+// Every particle's first value is NaN. No number compares below NaN, but their next, finite value must
+// still become their personal best.
+TEST(Pso, FiniteValueReplacesNanPersonalBest) {
+  const std::size_t n = 30;
+  std::size_t calls = 0;
+  const ContinuousProblem problem("nan at first", {-5.0, -5.0}, {5.0, 5.0}, [&](const std::vector<double>& x) {
+    return ++calls <= n ? std::numeric_limits<double>::quiet_NaN() : x[0] * x[0] + x[1] * x[1];
+  });
+  Pso pso;
+  pso.initialize(problem, {}, 1);
+  pso.step();
+  const Population pop = pso.population();
+  ASSERT_EQ(pop.size(), n);
+  EXPECT_EQ(pop.channel("personal_best")->data, pop.positions);
 }
