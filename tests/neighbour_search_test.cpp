@@ -222,7 +222,8 @@ TEST(NeighbourSearch, CoincidentStops) {
 }
 
 // Four groups of four stops at the corners of a square, visited in a crossing order. Lists must be long enough to
-// leave the group and reach the right other groups: 8 is, while 4 or 5 would only reach one other group.
+// leave the group and reach the right other groups: 8 is, while 4 or 5 would only reach one other group. A list of 3
+// holds nothing but the stop's own group, so the crossing between the groups stays.
 TEST(NeighbourSearch, ListsLongerThanAGroupMendLegsBetweenGroups) {
   std::vector<Point2> points;
   for (const Point2 corner : {Point2{0, 0}, Point2{10, 0}, Point2{10, 10}, Point2{0, 10}}) {
@@ -240,6 +241,9 @@ TEST(NeighbourSearch, ListsLongerThanAGroupMendLegsBetweenGroups) {
   Tour listed = crossing;
   local_search(p, NeighbourLists(p, 8), listed);
   EXPECT_DOUBLE_EQ(p.tour_length(listed), 40.0);
+  Tour short_lists = crossing;
+  local_search(p, NeighbourLists(p, 3), short_lists);
+  EXPECT_DOUBLE_EQ(p.tour_length(short_lists), p.tour_length(crossing));
 }
 
 TEST(NeighbourSearch, TinyProblems) {
