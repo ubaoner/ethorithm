@@ -142,7 +142,8 @@ ETHORITHM_PERF_TESTS=1 ./build/tests/ethorithm_tests --gtest_filter=BranchAndBou
 To compile the library to WebAssembly, install Emscripten 3.1.74:
 
 ```bash
-git clone https://github.com/emscripten-core/emsdk.git ~/emsdk && cd ~/emsdk && ./emsdk install 3.1.74 && ./emsdk activate 3.1.74
+git clone https://github.com/emscripten-core/emsdk.git ~/emsdk
+(cd ~/emsdk && ./emsdk install 3.1.74 && ./emsdk activate 3.1.74)
 ```
 
 Then source it in the build shell only, and build:

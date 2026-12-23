@@ -79,7 +79,7 @@ find_package(ethorithm 0.4 REQUIRED)
 target_link_libraries(my_app PRIVATE ethorithm::ethorithm)
 ```
 
-Configure your project with `-DCMAKE_PREFIX_PATH="$HOME/.local"` (or whichever prefix you installed to). The library is static by default and built position-independent, so it can be linked into shared libraries; pass `-DBUILD_SHARED_LIBS=ON` for a shared build.
+Configure your project with `-DCMAKE_PREFIX_PATH="$HOME/.local"` (or whichever prefix you installed to). The library is static by default and built position-independent, so it can be linked into shared libraries; pass `-DBUILD_SHARED_LIBS=ON` for a shared build on Linux and macOS.
 
 ## Build and test
 
@@ -90,6 +90,8 @@ sudo apt update && sudo apt install -y build-essential cmake ninja-build git
 ```
 
 ```bash
+git clone https://github.com/ubaoner/ethorithm.git
+cd ethorithm
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ctest --test-dir build --output-on-failure
@@ -110,4 +112,4 @@ sudo apt install -y clang lld
 
 ## License
 
-MIT, copyright Fadi Labib. See [LICENSE](LICENSE).
+MIT, copyright Fadi Labib. See [LICENSE](LICENSE). The two Berlin test fixtures derive from OpenStreetMap data under the ODbL; see [tests/data/README.md](tests/data/README.md).

@@ -14,7 +14,7 @@ Some timing tests are reported as skipped unless you set `ETHORITHM_PERF_TESTS=1
 
 ## Ground rules
 
-- **Results never drift.** With default parameters, `pso`, `aco` and `nearest_untangle` give byte-identical results from one version to the next. `AcoLocalSearch.LocalSearchOffIsBitIdentical` must pass unedited on Linux. It only pins `aco`, so if you touch the other two, compare their results before and after.
+- **Results never drift.** With default parameters, `pso`, `aco` and `nearest_untangle` give byte-identical results from one version to the next, except to fix a bug, which the changelog must name. `AcoLocalSearch.LocalSearchOffIsBitIdentical` must pass unedited on Linux. It only pins `aco`, so if you touch the other two, compare their results before and after.
 - No dependencies beyond the C++17 standard library in `src/` and `include/`.
 - All randomness goes through `ethorithm::Rng`.
 - Bad input throws `std::invalid_argument` naming the field; use before `initialize()` throws `std::logic_error`.
