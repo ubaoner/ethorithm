@@ -35,7 +35,8 @@ class GraphProblem {
   // The whole cost matrix, n*n row-major (cost(i, j) == costs()[i * n + j]).
   const std::vector<double>& costs() const { return cost_; }
 
-  // True when cost(i, j) and cost(j, i) agree within a relative tolerance of 1e-9 for every pair.
+  // True when cost(i, j) and cost(j, i) agree within a relative tolerance of 1e-9 for every pair,
+  // whatever the scale of the costs. 0 agrees only with 0.
   bool is_symmetric() const;
 
   // Closed tour length. Throws std::invalid_argument if tour is not a permutation of [0, n).

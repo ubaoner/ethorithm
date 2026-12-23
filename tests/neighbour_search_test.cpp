@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "detail/neighbour_search.hpp"
 #include "ethorithm/heuristics/tsp_heuristics.hpp"
 #include "ethorithm/problems/tsp.hpp"
 #include "ethorithm/registry.hpp"
@@ -153,8 +154,8 @@ TEST(NeighbourSearch, CloseToFullSearch) {
   EXPECT_LE(listed / 10, 1.02 * (full / 10));
 }
 
-// Every call looks around every stop at least once, so a call that finds nothing leaves no listed move behind.
-// One call can: a move is not looked for again when only the far stop's legs changed.
+// Checked for these seeds, not guaranteed: a call that finds nothing can still leave a listed move behind. When
+// written, that happened for 3 of 1000 seeds at k = 5.
 TEST(NeighbourSearch, NothingIsLeftOnceACallFindsNothing) {
   for (const std::size_t k : {5u, 10u}) {
     for (Seed s = 1; s <= 20; ++s) {
@@ -250,17 +251,25 @@ TEST(NeighbourSearch, RejectsMismatchAndAsymmetric) {
   EXPECT_THROW(NeighbourLists(asymmetric, 3), std::invalid_argument);
 }
 
-// Costs this small count as symmetric whatever their direction, so a move can look better one way round only.
-TEST(NeighbourSearch, EndsWhenTinyCostsDependOnDirection) {
+// The public functions reject costs that depend on direction. The search behind them must end on such costs all
+// the same, although a move can look better one way round only.
+TEST(NeighbourSearch, EndsWhenCostsDependOnDirection) {
   const std::size_t n = 12;
   for (Seed s = 1; s <= 50; ++s) {
     Rng rng(s);
     std::vector<double> cost(n * n);
     for (double& c : cost) c = 1e-10 * rng.uniform();
-    const GraphProblem p("tiny", std::vector<Point2>(n, Point2{0, 0}), cost);
-    ASSERT_TRUE(p.is_symmetric());
+    // The search reads each leg from its lower stop to its higher one; the lists come from the same costs.
+    std::vector<double> one_way = cost;
+    for (std::size_t i = 0; i < n; ++i) {
+      for (std::size_t j = 0; j < i; ++j) one_way[i * n + j] = cost[j * n + i];
+    }
+    const std::vector<Point2> points(n, Point2{0, 0});
+    const GraphProblem p("tiny", points, cost);
+    const NeighbourLists lists(GraphProblem("one way", points, one_way), 5);
     Tour t = identity(n);
-    local_search(p, NeighbourLists(p, 5), t);
+    EXPECT_THROW(local_search(p, lists, t), std::invalid_argument);
+    detail::local_search(detail::costs_of(p), lists, t);
     EXPECT_TRUE(is_tour_from(t, n, 0));
   }
 }

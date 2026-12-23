@@ -6,6 +6,9 @@
 #include <stdexcept>
 #include <vector>
 
+#include "ethorithm/algorithms/nearest_untangle.hpp"
+#include "ethorithm/exact/branch_and_bound.hpp"
+#include "ethorithm/heuristics/tsp_heuristics.hpp"
 #include "ethorithm/problems/graph_problem.hpp"
 #include "ethorithm/problems/tsp.hpp"
 
@@ -13,7 +16,26 @@ using namespace ethorithm;
 
 namespace {
 constexpr double PI = 3.14159265358979323846;
+
+// Costs drawn from [0, scale): one draw per pair of cities, or one per direction.
+GraphProblem random_costs(std::size_t n, Seed seed, double scale, bool symmetric) {
+  Rng rng(seed);
+  std::vector<double> cost(n * n, 0.0);
+  for (std::size_t i = 0; i < n; ++i) {
+    for (std::size_t j = 0; j < i; ++j) {
+      cost[i * n + j] = scale * rng.uniform();
+      cost[j * n + i] = symmetric ? cost[i * n + j] : scale * rng.uniform();
+    }
+  }
+  return GraphProblem("random costs", std::vector<Point2>(n, Point2{0, 0}), cost);
 }
+
+GraphProblem scaled(const GraphProblem& p, double factor) {
+  std::vector<double> cost = p.costs();
+  for (double& c : cost) c *= factor;
+  return GraphProblem("scaled", p.points(), cost);
+}
+}  // namespace
 
 TEST(GraphProblem, FewerThanThreeCitiesThrows) {
   EXPECT_THROW(GraphProblem::from_points("x", {{0, 0}, {1, 1}}), std::invalid_argument);
@@ -67,6 +89,55 @@ TEST(GraphProblem, TourLengthRejectsNonPermutation) {
   EXPECT_THROW(g.tour_length({0, 0, 1, 2}), std::invalid_argument);
   EXPECT_THROW(g.tour_length({0, 1, 2}), std::invalid_argument);
   EXPECT_THROW(g.tour_length({0, 1, 2, 9}), std::invalid_argument);
+}
+
+// The full local search can go round in circles on such costs, so they must not pass for symmetric.
+TEST(GraphProblem, TinyCostsThatDependOnDirectionAreNotSymmetric) {
+  const std::size_t n = 12;
+  Tour t(n);
+  std::iota(t.begin(), t.end(), std::size_t{0});
+  for (Seed s = 1; s <= 20; ++s) {
+    const GraphProblem p = random_costs(n, s, 1e-10, false);
+    ASSERT_FALSE(p.is_symmetric()) << "seed " << s;
+    EXPECT_THROW(heuristics::local_search(p, t), std::invalid_argument);
+    EXPECT_THROW(NearestUntangle().initialize(p, Params{}, 1), std::invalid_argument);
+    EXPECT_THROW(exact::BranchAndBound(p, t), std::invalid_argument);
+  }
+}
+
+TEST(GraphProblem, TinySymmetricCostsCanBePolished) {
+  const std::size_t n = 12;
+  for (Seed s = 1; s <= 20; ++s) {
+    const GraphProblem p = random_costs(n, s, 1e-10, true);
+    ASSERT_TRUE(p.is_symmetric()) << "seed " << s;
+    Tour t(n);
+    std::iota(t.begin(), t.end(), std::size_t{0});
+    const double before = p.tour_length(t);
+    heuristics::local_search(p, t);
+    EXPECT_LT(p.tour_length(t), before);
+    EXPECT_NO_THROW(NearestUntangle().initialize(p, Params{}, 1));
+    EXPECT_NO_THROW(exact::BranchAndBound(p, t));
+  }
+}
+
+TEST(GraphProblem, SymmetryDoesNotDependOnTheScale) {
+  for (const double factor : {1e-12, 1.0, 1e12}) {
+    SCOPED_TRACE(factor);
+    EXPECT_TRUE(scaled(random_costs(8, 1, 1.0, true), factor).is_symmetric());
+    EXPECT_FALSE(scaled(random_costs(8, 1, 1.0, false), factor).is_symmetric());
+    // On either side of the tolerance, 1e-9 of the larger cost.
+    const std::vector<Point2> points(3, Point2{0, 0});
+    const GraphProblem close("close", points, {0, 1, 1, 1 + 1e-10, 0, 1, 1, 1, 0});
+    const GraphProblem apart("apart", points, {0, 1, 1, 1 + 1e-8, 0, 1, 1, 1, 0});
+    EXPECT_TRUE(scaled(close, factor).is_symmetric());
+    EXPECT_FALSE(scaled(apart, factor).is_symmetric());
+  }
+}
+
+TEST(GraphProblem, ZeroCostsAreSymmetricOnlyInBothDirections) {
+  const std::vector<Point2> points(3, Point2{0, 0});
+  EXPECT_TRUE(GraphProblem("zero", points, std::vector<double>(9, 0.0)).is_symmetric());
+  EXPECT_FALSE(GraphProblem("one way", points, {0, 1e-300, 0, 0, 0, 0, 0, 0, 0}).is_symmetric());
 }
 
 TEST(Tsp, CircleOptimalLength) {

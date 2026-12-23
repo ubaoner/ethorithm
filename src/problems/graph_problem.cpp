@@ -65,7 +65,8 @@ bool GraphProblem::is_symmetric() const {
     for (std::size_t j = i + 1; j < n; ++j) {
       const double a = cost_[i * n + j];
       const double b = cost_[j * n + i];
-      if (std::fabs(a - b) > 1e-9 * std::max({std::fabs(a), std::fabs(b), 1.0})) return false;
+      // No absolute floor: tiny costs that differ by direction would pass, and local search can loop on them.
+      if (std::fabs(a - b) > 1e-9 * std::max(a, b)) return false;
     }
   }
   return true;

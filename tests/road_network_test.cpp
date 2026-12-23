@@ -11,6 +11,7 @@
 
 #include "ethorithm/algorithms/aco.hpp"
 #include "ethorithm/problems/road_network.hpp"
+#include "ethorithm/rng.hpp"
 
 using namespace ethorithm;
 
@@ -39,6 +40,24 @@ TEST(RoadNetwork, TourCostsAreShortestPaths) {
   EXPECT_DOUBLE_EQ(p.cost(1, 1), 0.0);
   EXPECT_DOUBLE_EQ(p.points()[3].x, 3.0);  // node 15
   EXPECT_DOUBLE_EQ(p.points()[3].y, 3.0);
+}
+
+// Adding up a street's legs from the other end can round differently; tour_problem evens that out.
+TEST(RoadNetwork, TourCostsAreSymmetricAtAnyScale) {
+  const std::size_t side = 8;
+  for (const double scale : {1e-12, 1.0, 1e12}) {
+    SCOPED_TRACE(scale);
+    Rng rng(3);
+    std::vector<RoadEdge> edges;
+    for (std::size_t r = 0; r < side; ++r) {
+      for (std::size_t c = 0; c < side; ++c) {
+        if (c + 1 < side) edges.push_back({r * side + c, r * side + c + 1, scale * rng.uniform(0.1, 1.0)});
+        if (r + 1 < side) edges.push_back({r * side + c, (r + 1) * side + c, scale * rng.uniform(0.1, 1.0)});
+      }
+    }
+    const RoadNetwork net(std::vector<Point2>(side * side, Point2{0, 0}), edges);
+    EXPECT_TRUE(net.tour_problem("streets", {0, 7, 18, 29, 36, 45, 56, 63}).is_symmetric());
+  }
 }
 
 TEST(RoadNetwork, CheaperDetourBeatsFewerHops) {

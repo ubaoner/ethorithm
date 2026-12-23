@@ -23,6 +23,7 @@ elseif(MSVC)
 endif()
 
 include(GoogleTest)
-gtest_discover_tests(ethorithm_tests)
+# A search that never ends should fail its own test, not stall the whole run.
+gtest_discover_tests(ethorithm_tests PROPERTIES TIMEOUT 120)
 # Fixtures: walking-distance matrices of real Berlin stop sets; see data/README.md.
 target_compile_definitions(ethorithm_tests PRIVATE ETHORITHM_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")

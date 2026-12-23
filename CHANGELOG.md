@@ -4,6 +4,8 @@
 
 - Add the `mmas` optimizer (`Family::Ants`): MAX-MIN Ant System. One tour lays pheromone per iteration, and every trail stays within limits published in the `trail_limits` channel. Its explain channels are ACO's plus `explain_deposit_source`. It takes the same `local_search` parameter as ACO.
 - Add `heuristics::NeighbourLists` and a `heuristics::local_search` overload that uses it: a faster polish that only tries moves joining a stop to one of its nearest. `aco` and `mmas` gain the matching `neighbour_count` parameter; with the default 0, results are unchanged.
+- `GraphProblem::is_symmetric()` compares the two directions of a leg by relative difference only, as documented. Costs that differ by direction no longer count as symmetric for being tiny (around 1e-10); the full `heuristics::local_search` could run forever on them. Functions that need symmetric costs now throw `std::invalid_argument` there, and `aco` deposits only in the direction each ant walked.
+- A test that hangs fails after 120 seconds under CTest.
 
 ## 0.4.1
 
