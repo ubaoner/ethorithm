@@ -1,0 +1,590 @@
+// The extension module ethorithm._core. ethorithm/__init__.py adds the parts that are simpler in Python.
+//
+// Arguments arrive as plain Python objects and are converted here, so that every error names its argument.
+#include <pybind11/numpy.h>
+#include <pybind11/pybind11.h>
+#include <pybind11/stl.h>
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "ethorithm/ethorithm.hpp"
+
+namespace py = pybind11;
+namespace et = ethorithm;
+
+namespace {
+
+using Clock = std::chrono::steady_clock;
+
+// How long C++ runs before Python gets a chance to see Ctrl-C.
+constexpr std::chrono::milliseconds SLICE{50};
+constexpr std::size_t MAX_SLICE_NODES = 500;
+
+// The most stops to compute a cost matrix for: 3.2 GB of doubles. Where the system hands out memory it does not have,
+// a mistyped size would otherwise end the whole process instead of raising MemoryError.
+constexpr std::uint64_t MAX_STOPS = 20000;
+
+std::string type_name(py::handle value) { return py::cast<std::string>(py::type::of(value).attr("__name__")); }
+
+// Runs pending signal handlers; Ctrl-C comes out as KeyboardInterrupt.
+void check_signals() {
+  if (PyErr_CheckSignals() != 0) throw py::error_already_set();
+}
+
+// ---- Arguments ----
+
+// Throws a new error of the given type with `cause` as its __cause__.
+[[noreturn]] void raise_from(py::error_already_set& cause, PyObject* type, const std::string& message) {
+  py::raise_from(cause, type, message.c_str());
+  throw py::error_already_set();
+}
+
+std::string as_text(py::handle value, const std::string& what) {
+  if (!py::isinstance<py::str>(value)) throw py::type_error(what + " must be a str, not " + type_name(value));
+  Py_ssize_t size = 0;
+  const char* text = PyUnicode_AsUTF8AndSize(value.ptr(), &size);
+  if (text == nullptr) {
+    py::error_already_set error;
+    raise_from(error, PyExc_ValueError, what + " is not valid text");
+  }
+  return {text, static_cast<std::size_t>(size)};
+}
+
+std::uint64_t as_unsigned(py::handle value, const std::string& what) {
+  const auto index = py::reinterpret_steal<py::object>(PyNumber_Index(value.ptr()));
+  if (!index) {
+    py::error_already_set error;
+    if (!error.matches(PyExc_TypeError)) throw error;
+    raise_from(error, PyExc_TypeError, what + " must be an integer, not " + type_name(value));
+  }
+  const unsigned long long number = PyLong_AsUnsignedLongLong(index.ptr());
+  if (PyErr_Occurred()) {
+    py::error_already_set error;
+    if (!error.matches(PyExc_OverflowError)) throw error;
+    raise_from(error, PyExc_ValueError, what + " must be between 0 and 2**64 - 1");
+  }
+  return number;
+}
+
+double as_double(py::handle value, const std::string& what) {
+  // NumPy would parse text, drop imaginary parts and unpack arrays with one element.
+  if (!PyFloat_Check(value.ptr()) && !PyLong_Check(value.ptr())) {
+    const auto numpy = py::module_::import("numpy");
+    if (py::isinstance(value, numpy.attr("ndarray")) || py::isinstance(value, numpy.attr("generic"))) {
+      const auto kind = py::cast<std::string>(value.attr("dtype").attr("kind"));
+      if (py::cast<int>(value.attr("ndim")) != 0) {
+        throw py::type_error(what + " must be a number, not an array of shape " +
+                             py::cast<std::string>(py::str(value.attr("shape"))));
+      }
+      if (std::string("biuf").find(kind) == std::string::npos) {
+        throw py::type_error(what + " must be a number, not " + type_name(value));
+      }
+    }
+  }
+  const double number = PyFloat_AsDouble(value.ptr());
+  if (number == -1.0 && PyErr_Occurred()) {
+    py::error_already_set error;
+    if (error.matches(PyExc_TypeError)) {
+      raise_from(error, PyExc_TypeError, what + " must be a number, not " + type_name(value));
+    }
+    if (error.matches(PyExc_OverflowError)) raise_from(error, PyExc_ValueError, what + " is too large");
+    throw error;
+  }
+  return number;
+}
+
+using DoubleArray = py::array_t<double, py::array::c_style | py::array::forcecast>;
+
+// Any real, finite array in any memory layout, as contiguous row-major doubles.
+DoubleArray as_array(py::handle value, const std::string& name) {
+  const auto numpy = py::module_::import("numpy");
+  // asarray() would drop the mask and keep the values under it.
+  if (py::cast<bool>(numpy.attr("ma").attr("is_masked")(value))) {
+    throw py::value_error(name + " must not have masked values");
+  }
+  py::array array;
+  try {
+    array = numpy.attr("asarray")(value);
+  } catch (py::error_already_set& error) {
+    // Rows of different lengths, for example.
+    if (error.matches(PyExc_ValueError)) raise_from(error, PyExc_ValueError, name + " is not a regular array");
+    if (error.matches(PyExc_TypeError)) raise_from(error, PyExc_TypeError, name + " is not an array of numbers");
+    throw;
+  }
+  // Only integers and floats: text would be parsed and complex numbers cut.
+  if (std::string("iuf").find(array.dtype().kind()) == std::string::npos) {
+    throw py::type_error(name + " must hold real numbers, not " + py::cast<std::string>(py::str(array.dtype())));
+  }
+  auto doubles = DoubleArray::ensure(array);
+  if (!doubles) throw py::error_already_set();
+  for (py::ssize_t i = 0; i < doubles.size(); ++i) {
+    if (!std::isfinite(doubles.data()[i])) throw py::value_error(name + " must hold finite numbers");
+  }
+  return doubles;
+}
+
+std::string shape_of(const py::array& array) { return py::cast<std::string>(py::str(array.attr("shape"))); }
+
+std::vector<double> as_vector(py::handle value, const std::string& name) {
+  const DoubleArray array = as_array(value, name);
+  if (array.ndim() != 1) throw py::value_error(name + " must have one dimension, not shape " + shape_of(array));
+  if (array.size() == 0) throw py::value_error(name + " must not be empty");
+  return {array.data(), array.data() + array.size()};
+}
+
+// The C++ object inside a Python one. pybind11 alone would hand out uninitialized memory for an object whose
+// __init__ never ran, such as GraphProblem.__new__(GraphProblem).
+template <class T>
+T& as(py::handle value, const std::string& what) {
+  if (!py::isinstance<T>(value)) {
+    throw py::type_error(what + " must be a " + py::cast<std::string>(py::type::of<T>().attr("__name__")) + ", not " +
+                         type_name(value));
+  }
+  if (!py::detail::is_holder_constructed(value.ptr())) throw py::type_error(what + ": __init__() was not called");
+  return py::cast<T&>(value);
+}
+
+// ---- Results: always copies ----
+
+py::array_t<double> to_array(const std::vector<double>& data, std::vector<std::size_t> shape) {
+  return py::array_t<double>(std::move(shape), data.data());
+}
+
+template <class T>
+py::array_t<std::int64_t> to_indices(const std::vector<T>& values) {
+  py::array_t<std::int64_t> out(static_cast<py::ssize_t>(values.size()));
+  std::transform(values.begin(), values.end(), out.mutable_data(),
+                 [](T value) { return static_cast<std::int64_t>(value); });
+  return out;
+}
+
+// ---- Problems ----
+
+void check_size(std::uint64_t stops, const std::string& name) {
+  if (stops > MAX_STOPS) {
+    throw py::value_error(name + ": at most " + std::to_string(MAX_STOPS) +
+                          " stops, because the cost matrix holds n * n numbers");
+  }
+}
+
+std::unique_ptr<et::GraphProblem> make_graph_problem(py::handle points, py::handle costs, py::handle name) {
+  const DoubleArray xy = as_array(points, "points");
+  if (xy.ndim() != 2 || xy.shape(1) != 2) {
+    throw py::value_error("points must have shape (n, 2), not " + shape_of(xy));
+  }
+  std::vector<et::Point2> stops;
+  for (py::ssize_t i = 0; i < xy.shape(0); ++i) stops.push_back({xy.at(i, 0), xy.at(i, 1)});
+  std::string label = as_text(name, "name");
+  if (costs.is_none()) {
+    check_size(stops.size(), "points");
+    return std::make_unique<et::GraphProblem>(et::GraphProblem::from_points(std::move(label), std::move(stops)));
+  }
+
+  const DoubleArray matrix = as_array(costs, "costs");
+  const py::ssize_t n = xy.shape(0);
+  if (matrix.ndim() != 2 || matrix.shape(0) != n || matrix.shape(1) != n) {
+    const std::string size = std::to_string(n);
+    throw py::value_error("costs must have shape (" + size + ", " + size + "), one row and column per point, not " +
+                          shape_of(matrix));
+  }
+  const double* first = matrix.data();
+  const double* last = first + matrix.size();
+  if (std::any_of(first, last, [](double cost) { return cost < 0.0; })) {
+    throw py::value_error("costs must not be negative");
+  }
+  return std::make_unique<et::GraphProblem>(std::move(label), std::move(stops), std::vector<double>(first, last));
+}
+
+py::array graph_points(py::handle self) {
+  const auto& map = as<et::GraphProblem>(self, "self");
+  std::vector<double> xy;
+  for (const et::Point2& point : map.points()) xy.insert(xy.end(), {point.x, point.y});
+  return to_array(xy, {map.size(), 2});
+}
+
+py::array graph_costs(py::handle self) {
+  const auto& map = as<et::GraphProblem>(self, "self");
+  return to_array(map.costs(), {map.size(), map.size()});
+}
+
+et::GraphProblem random_tour(py::handle n, py::handle seed) {
+  const std::uint64_t stops = as_unsigned(n, "n");
+  const std::uint64_t seed_value = as_unsigned(seed, "seed");
+  check_size(stops, "n");
+  return et::tsp::random(static_cast<std::size_t>(stops), seed_value);
+}
+
+et::GraphProblem read_tsplib(const py::bytes& data) {
+  std::istringstream in{std::string(data)};
+  return et::tsplib::read(in);
+}
+
+// Owns the Python objective. The C++ problem, and every optimizer's copy of it, only points back here, so Python's
+// garbage collector sees each reference exactly once and can free an objective that refers to its own optimizer.
+class PyContinuousProblem {
+ public:
+  PyContinuousProblem(py::handle lower, py::handle upper, py::object objective, py::handle name)
+      : objective_(std::move(objective)),
+        problem_(as_text(name, "name"), as_vector(lower, "lower"), as_vector(upper, "upper"),
+                 [this](const std::vector<double>& x) { return call(x); }) {
+    if (PyCallable_Check(objective_.ptr()) == 0) {
+      throw py::type_error("objective must be callable, not " + type_name(objective_));
+    }
+  }
+  PyContinuousProblem(const PyContinuousProblem&) = delete;
+  PyContinuousProblem& operator=(const PyContinuousProblem&) = delete;
+
+  const et::ContinuousProblem& problem() const { return problem_; }
+  std::string name() const { return problem_.name(); }
+  py::array lower() const { return to_array(problem_.lower(), {problem_.dimensions()}); }
+  py::array upper() const { return to_array(problem_.upper(), {problem_.dimensions()}); }
+
+  int traverse(visitproc visit, void* arg) const {
+    Py_VISIT(objective_.ptr());
+    return 0;
+  }
+  void clear() { py::object gone = std::move(objective_); }
+
+ private:
+  double call(const std::vector<double>& x) const {
+    if (!objective_) throw std::logic_error("the problem was already freed");
+    return as_double(objective_(to_array(x, {x.size()})), "the objective's result");
+  }
+
+  py::object objective_;
+  et::ContinuousProblem problem_;
+};
+
+// ---- Optimizer ----
+
+const char* family_name(et::Family family) {
+  switch (family) {
+    case et::Family::Evolutionary: return "evolutionary";
+    case et::Family::Swarm: return "swarm";
+    case et::Family::Ants: return "ants";
+    case et::Family::Heuristic: return "heuristic";
+  }
+  throw std::logic_error("unknown algorithm family");
+}
+
+py::list algorithms() {
+  py::list out;
+  for (const et::AlgorithmInfo& info : et::algorithms()) {
+    py::dict entry;
+    entry["id"] = info.id;
+    entry["name"] = info.name;
+    entry["family"] = family_name(info.family);
+    entry["kind"] = info.kind == et::ProblemKind::Continuous ? "continuous" : "graph";
+    out.append(entry);
+  }
+  return out;
+}
+
+class PyOptimizer {
+ public:
+  explicit PyOptimizer(const std::string& id) : id_(id) {
+    for (const et::AlgorithmInfo& info : et::algorithms()) {
+      if (info.id == id && info.kind == et::ProblemKind::Continuous) continuous_ = et::make_continuous(id);
+    }
+    if (!continuous_) graph_ = et::make_graph(id);  // throws for an unknown id
+    schema_ = base().schema();
+  }
+
+  void initialize(py::handle problem, py::handle seed, const py::kwargs& kwargs) {
+    const Use use(*this);
+    const std::uint64_t seed_value = as_unsigned(seed, "seed");
+    const et::Params params = as_params(kwargs);
+    if (graph_) {
+      // The library copies the problem.
+      graph_->initialize(as<et::GraphProblem>(problem, "problem for '" + id_ + "'"), params, seed_value);
+      return;
+    }
+    const auto& function = as<PyContinuousProblem>(problem, "problem for '" + id_ + "'");
+    // The library's copy points into the Python object, which must therefore live as long as the copy does.
+    py::object previous = std::exchange(problem_, py::reinterpret_borrow<py::object>(problem));
+    try {
+      continuous_->initialize(function.problem(), params, seed_value);
+    } catch (...) {
+      // A bad parameter is found before anything changes, and an earlier run stays as it was.
+      if (continuous_->initialized()) problem_ = std::move(previous);
+      else problem_ = py::object();
+      throw;
+    }
+  }
+
+  void step(py::handle n) {
+    std::uint64_t left = as_unsigned(n, "n");
+    const Use use(*this);
+    if (!base().initialized()) throw std::logic_error("optimizer: step() called before initialize()");
+    if (continuous_) {
+      for (; left > 0; --left) {
+        continuous_->step();
+        check_signals();
+      }
+      return;
+    }
+    while (left > 0) {
+      {
+        const py::gil_scoped_release release;
+        const auto until = Clock::now() + SLICE;
+        do {
+          graph_->step();
+          --left;
+        } while (left > 0 && Clock::now() < until);
+      }
+      check_signals();
+    }
+  }
+
+  void set_explain(py::handle on) {
+    if (!PyBool_Check(on.ptr())) throw py::type_error("on must be a bool, not " + type_name(on));
+    const Use use(*this);
+    try {
+      base().set_explain(on.ptr() == Py_True);
+    } catch (...) {
+      base().set_explain(false);  // out of memory: do not step with half of the storage
+      throw;
+    }
+  }
+
+  py::list schema() const {
+    py::list out;
+    for (const et::ParamSpec& spec : schema_) {
+      const bool integer = spec.type == et::ParamType::Integer;
+      const auto number = [integer](double value) -> py::object {
+        if (integer) return py::int_(static_cast<long long>(value));
+        return py::float_(value);
+      };
+      py::dict entry;
+      entry["name"] = spec.name;
+      entry["type"] = integer ? "integer" : "real";
+      entry["min"] = number(spec.min);
+      entry["max"] = number(spec.max);
+      entry["default"] = number(spec.default_value);
+      entry["description"] = spec.description;
+      out.append(entry);
+    }
+    return out;
+  }
+
+  py::dict population() {
+    const Use use(*this);
+    const et::Population pop = base().population();
+    const std::size_t agents = pop.size();
+    py::dict channels;
+    for (const et::Channel& channel : pop.channels) {
+      std::vector<std::size_t> shape = {channel.stride};
+      if (channel.scope == et::ChannelScope::Agent) {
+        shape = {agents, channel.stride};
+      } else if (channel.name == "pheromone") {
+        const std::size_t stops = graph_->problem().size();
+        shape = {stops, stops};
+      } else if (channel.name == "food_positions") {
+        shape = {channel.stride / pop.dimensions, pop.dimensions};
+      }
+      channels[py::str(channel.name)] = to_array(channel.data, std::move(shape));
+    }
+    py::dict out;
+    out["positions"] = to_array(pop.positions, {agents, pop.dimensions});
+    out["fitness"] = to_array(pop.fitness, {agents});
+    out["roles"] =
+        py::module_::import("numpy").attr("array")(pop.role_names).attr("take")(to_indices(pop.roles));
+    out["role_names"] = pop.role_names;
+    out["channels"] = channels;
+    return out;
+  }
+
+  py::array best_position() {
+    const Use use(*this);
+    const std::vector<double> position = base().best().position;
+    // A tour is a list of stops, ready to index with.
+    if (graph_) return to_indices(position);
+    return to_array(position, {position.size()});
+  }
+
+  double best_fitness() {
+    const Use use(*this);
+    return base().best().fitness;
+  }
+
+  std::size_t iteration() {
+    const Use use(*this);
+    return base().iteration();
+  }
+
+  int traverse(visitproc visit, void* arg) const {
+    Py_VISIT(problem_.ptr());
+    return 0;
+  }
+  void clear() {
+    if (!continuous_) return;
+    continuous_ = et::make_continuous(id_);  // forgets the copy that points into the problem
+    py::object gone = std::move(problem_);
+  }
+
+ private:
+  // One call at a time. A second one, from another thread or from the objective, fails instead of waiting: waiting for
+  // a thread that itself waits for the interpreter lock would never end.
+  class Use {
+   public:
+    explicit Use(PyOptimizer& optimizer) : busy_(optimizer.busy_) {
+      if (busy_.exchange(true)) {
+        throw std::runtime_error(
+            "optimizer: already in use by a call that has not finished, in another thread or around the objective");
+      }
+    }
+    ~Use() { busy_ = false; }
+    Use(const Use&) = delete;
+    Use& operator=(const Use&) = delete;
+
+   private:
+    std::atomic<bool>& busy_;
+  };
+
+  et::OptimizerBase& base() const {
+    if (continuous_) return *continuous_;
+    return *graph_;
+  }
+
+  // The library checks names, ranges and whole numbers.
+  static et::Params as_params(const py::kwargs& kwargs) {
+    et::Params params;
+    for (const auto& item : kwargs) {
+      const std::string name = as_text(item.first, "parameter name");
+      params.set(name, as_double(item.second, "parameter '" + name + "'"));
+    }
+    return params;
+  }
+
+  std::string id_;
+  py::object problem_;  // keeps a continuous problem alive; empty for graph problems
+  std::unique_ptr<et::ContinuousOptimizer> continuous_;  // one of these two is set
+  std::unique_ptr<et::GraphOptimizer> graph_;
+  et::ParamSchema schema_;
+  std::atomic<bool> busy_{false};
+};
+
+// Lets Python's garbage collector follow the references T holds.
+template <class T>
+py::custom_type_setup garbage_collected() {
+  return py::custom_type_setup([](PyHeapTypeObject* heap_type) {
+    PyTypeObject* type = &heap_type->ht_type;
+    type->tp_flags |= Py_TPFLAGS_HAVE_GC;
+    type->tp_traverse = [](PyObject* self, visitproc visit, void* arg) {
+      Py_VISIT(Py_TYPE(self));
+      if (!py::detail::is_holder_constructed(self)) return 0;
+      return py::cast<const T&>(py::handle(self)).traverse(visit, arg);
+    };
+    type->tp_clear = [](PyObject* self) {
+      if (py::detail::is_holder_constructed(self)) py::cast<T&>(py::handle(self)).clear();
+      return 0;
+    };
+  });
+}
+
+// Wraps a method so that `self` is checked like any other argument.
+template <class T, class Result, class... Args>
+auto method(Result (T::*call)(Args...)) {
+  return [call](py::handle self, Args... args) -> Result { return (as<T>(self, "self").*call)(args...); };
+}
+template <class T, class Result, class... Args>
+auto method(Result (T::*call)(Args...) const) {
+  return [call](py::handle self, Args... args) -> Result { return (as<T>(self, "self").*call)(args...); };
+}
+
+// ---- Exact solver ----
+
+// Returns (tour, length, proven).
+py::tuple solve_exact(py::handle problem, py::handle max_seconds) {
+  const et::GraphProblem& map = as<et::GraphProblem>(problem, "problem");
+  const double seconds = as_double(max_seconds, "max_seconds");
+  if (!(seconds >= 0.0)) throw py::value_error("max_seconds must be 0 or more");
+  const auto start = Clock::now();
+  const auto elapsed = [start] { return std::chrono::duration<double>(Clock::now() - start).count(); };
+
+  std::optional<et::exact::BranchAndBound> solver;
+  {
+    const py::gil_scoped_release release;
+    // A good first tour makes the search faster, and is the answer when the time runs out early.
+    et::Tour tour = et::heuristics::nearest_neighbour(map);
+    et::heuristics::local_search(map, et::heuristics::NeighbourLists(map), tour);
+    solver.emplace(map, std::move(tour));
+  }
+  // The time per node grows with the map, so the slices start small and grow only while they are quick.
+  std::size_t nodes = 1;
+  while (!solver->done() && elapsed() < seconds) {
+    const auto slice_start = Clock::now();
+    {
+      const py::gil_scoped_release release;
+      solver->run(nodes);
+    }
+    check_signals();
+    if (Clock::now() - slice_start < SLICE) nodes = std::min(nodes * 2, MAX_SLICE_NODES);
+    else nodes = std::max<std::size_t>(nodes / 2, 1);
+  }
+  return py::make_tuple(to_indices(solver->best_tour()), solver->best_length(), solver->done());
+}
+
+}  // namespace
+
+PYBIND11_MODULE(_core, m) {
+  m.attr("__version__") = et::VERSION;
+
+  py::class_<et::GraphProblem>(m, "GraphProblem", "A round trip through points on a map.")
+      .def(py::init(&make_graph_problem), py::arg("points"), py::arg("costs") = py::none(), py::arg("name") = "tour",
+           "points: shape (n, 2), at least 3. costs: shape (n, n), costs[i, j] from i to j; the straight-line "
+           "distances if left out.")
+      .def_property_readonly("name", method(&et::GraphProblem::name))
+      .def_property_readonly("points", &graph_points, "A copy, shape (n, 2).")
+      .def_property_readonly("costs", &graph_costs, "A copy, shape (n, n).");
+
+  py::class_<PyContinuousProblem>(m, "ContinuousProblem", "A function to minimise inside a box.",
+                                  garbage_collected<PyContinuousProblem>())
+      .def(py::init<py::handle, py::handle, py::object, py::handle>(), py::arg("lower"), py::arg("upper"),
+           py::arg("objective"), py::arg("name") = "function",
+           "lower, upper: the box, one number per dimension. objective: called with an array of shape (dims,), returns "
+           "a number.")
+      .def_property_readonly("name", method(&PyContinuousProblem::name))
+      .def_property_readonly("lower", method(&PyContinuousProblem::lower), "A copy, shape (dims,).")
+      .def_property_readonly("upper", method(&PyContinuousProblem::upper), "A copy, shape (dims,).");
+
+  py::class_<PyOptimizer>(m, "Optimizer", "One algorithm, run step by step. Create it with make().",
+                          garbage_collected<PyOptimizer>())
+      .def("initialize", method(&PyOptimizer::initialize), py::arg("problem"), py::arg("seed"),
+           "Start a new run. schema() lists the parameters.")
+      .def("step", method(&PyOptimizer::step), py::arg("n") = 1, "Run n iterations.")
+      .def("set_explain", method(&PyOptimizer::set_explain), py::arg("on"),
+           "Record the numbers behind each step, in channels named explain_*.")
+      .def("schema", method(&PyOptimizer::schema), "The parameters: name, type, min, max, default and description.")
+      .def("population", method(&PyOptimizer::population),
+           "A copy of the current agents: positions, fitness, roles, role_names and channels.")
+      .def_property_readonly("best_position", method(&PyOptimizer::best_position),
+                             "The best point so far, or for graph problems the best tour as stop indices.")
+      .def_property_readonly("best_fitness", method(&PyOptimizer::best_fitness),
+                             "Its value or length; lower is better.")
+      .def_property_readonly("iteration", method(&PyOptimizer::iteration), "Iterations since initialize().");
+
+  // Users import them from the package, and that is where messages should point.
+  for (const char* name : {"GraphProblem", "ContinuousProblem", "Optimizer"}) {
+    m.attr(name).attr("__module__") = "ethorithm";
+  }
+
+  m.def("algorithms", &algorithms, "Every algorithm: id, name, family and kind of problem.");
+  m.def(
+      "make", [](py::handle id) { return std::make_unique<PyOptimizer>(as_text(id, "id")); }, py::arg("id"),
+      "Create the optimizer with this id; algorithms() lists them.");
+  m.def("random_tour", &random_tour, py::arg("n"), py::arg("seed"), "n random stops in a 10 x 10 square.");
+  m.def("read_tsplib", &read_tsplib, py::arg("data"));
+  m.def("solve_exact", &solve_exact, py::arg("problem"), py::arg("max_seconds"));
+}

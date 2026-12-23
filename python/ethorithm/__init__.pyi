@@ -1,0 +1,167 @@
+import os
+from collections.abc import Callable
+from typing import Any, Literal, NamedTuple, SupportsFloat, SupportsIndex, TypedDict
+
+import numpy as np
+from numpy.typing import ArrayLike, NDArray
+
+__all__ = [
+    "ContinuousProblem",
+    "ExactResult",
+    "GraphProblem",
+    "Optimizer",
+    "__version__",
+    "algorithms",
+    "load_tsplib",
+    "make",
+    "random_tour",
+    "solve_exact",
+]
+
+__version__: str
+
+class _Algorithm(TypedDict):
+    id: str
+    name: str
+    family: Literal["evolutionary", "swarm", "ants", "heuristic"]
+    kind: Literal["continuous", "graph"]
+
+class _Parameter(TypedDict):
+    name: str
+    type: Literal["integer", "real"]
+    min: float
+    max: float
+    default: float
+    description: str
+
+class _Population(TypedDict):
+    positions: NDArray[np.float64]
+    """Shape (agents, dims). For graph problems, where each agent starts its tour: (agents, 2)."""
+    fitness: NDArray[np.float64]
+    """Shape (agents,). Lower is better."""
+    roles: NDArray[np.str_]
+    """Shape (agents,): the name of each agent's role."""
+    role_names: list[str]
+    """Every role an agent can have, in the library's order."""
+    channels: dict[str, NDArray[np.float64]]
+    """What else the algorithm publishes, by name.
+
+    - A channel with data per agent has shape (agents, k), also when k is 1. "tour" is (agents, n): the stops in
+      visiting order, as floats. "explain_choices" is (agents, (n - 1) * n): n probabilities for each decision.
+    - The edge channel "pheromone" has shape (n, n): [i, j] is the trail on the leg from stop i to stop j. With
+      symmetric costs, [i, j] equals [j, i]. The diagonal has no meaning.
+    - "food_positions" has shape (sources, dims).
+    - Any other channel shared by all agents has shape (k,).
+    """
+
+class ExactResult(NamedTuple):
+    tour: NDArray[np.int64]
+    """Stop indices, starting with 0."""
+    length: float
+    proven: bool
+    """True if no tour can be shorter; False if the time ran out."""
+
+class GraphProblem:
+    """A round trip through points on a map."""
+
+    def __init__(self, points: ArrayLike, costs: ArrayLike | None = None, name: str = "tour") -> None:
+        """points: shape (n, 2), n >= 3.
+
+        costs: shape (n, n), costs[i, j] from i to j, finite and not negative. Left out, they are the
+        straight-line distances, for at most 20000 points.
+        """
+    @property
+    def name(self) -> str: ...
+    @property
+    def points(self) -> NDArray[np.float64]:
+        """A copy, shape (n, 2)."""
+    @property
+    def costs(self) -> NDArray[np.float64]:
+        """A copy, shape (n, n)."""
+
+class ContinuousProblem:
+    """A function to minimise inside a box."""
+
+    def __init__(
+        self,
+        lower: ArrayLike,
+        upper: ArrayLike,
+        objective: Callable[[NDArray[np.float64]], SupportsFloat | SupportsIndex],
+        name: str = "function",
+    ) -> None:
+        """lower, upper: the box, shape (dims,) each.
+
+        objective gets its own array of shape (dims,) and returns a number. NaN counts as the worst value.
+        """
+    @property
+    def name(self) -> str: ...
+    @property
+    def lower(self) -> NDArray[np.float64]:
+        """A copy, shape (dims,)."""
+    @property
+    def upper(self) -> NDArray[np.float64]:
+        """A copy, shape (dims,)."""
+
+class Optimizer:
+    """One algorithm, run step by step. Create it with make().
+
+    One call at a time: a second call while one runs, from another thread or from the objective itself, raises
+    RuntimeError.
+    """
+
+    def initialize(
+        self, problem: GraphProblem | ContinuousProblem, seed: SupportsIndex, **params: SupportsFloat | SupportsIndex
+    ) -> None:
+        """Start a new run. schema() lists the parameters.
+
+        seed: 0 to 2**64 - 1. Integer parameters also take whole floats such as 3.0; 3.5 is a ValueError.
+
+        A bad seed, problem type or parameter leaves an earlier run as it was. After any other error, such as one
+        raised by the objective, initialize() must succeed before the optimizer can be used again.
+        """
+    def step(self, n: SupportsIndex = 1) -> None:
+        """Run n iterations.
+
+        Python's interpreter lock is released for graph problems, but not for continuous ones, whose objective is
+        Python code. Ctrl-C works between iterations. If the objective raises, or Ctrl-C arrives inside it, the
+        iteration is left unfinished: the optimizer still works, but the run no longer matches one with the same seed.
+        """
+    def set_explain(self, on: bool) -> None:
+        """Record the numbers behind each step, in channels named explain_*. Never changes the results."""
+    def schema(self) -> list[_Parameter]: ...
+    def population(self) -> _Population:
+        """The current agents. All arrays are copies."""
+    @property
+    def best_position(self) -> NDArray[Any]:
+        """A copy of the best point so far, floats of shape (dims,).
+
+        For graph problems, the best tour: stop indices (integers) in visiting order, shape (n,). With "aco" and
+        "mmas" it is empty before the first step.
+        """
+    @property
+    def best_fitness(self) -> float:
+        """The value of the best point, or the length of the best tour."""
+    @property
+    def iteration(self) -> int:
+        """Iterations since initialize()."""
+
+def algorithms() -> list[_Algorithm]: ...
+def make(id: str) -> Optimizer:
+    """The optimizer with this id. ValueError if there is none."""
+
+def random_tour(n: SupportsIndex, seed: SupportsIndex) -> GraphProblem:
+    """n random stops in a 10 x 10 square, 3 to 20000."""
+
+def load_tsplib(path: str | os.PathLike[str]) -> GraphProblem:
+    """Read a map in the TSPLIB format.
+
+    OSError if the file cannot be opened (FileNotFoundError if it is missing), ValueError with the line if it is
+    damaged or unsupported.
+    """
+
+def solve_exact(problem: GraphProblem, max_seconds: SupportsFloat | SupportsIndex = 10.0) -> ExactResult:
+    """Search for the shortest tour of a map with symmetric costs, for about max_seconds.
+
+    The search stops between nodes. The first node is the slowest: on maps with a thousand stops or more it can take
+    longer than the limit.
+    """

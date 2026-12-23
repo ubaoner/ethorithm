@@ -1,0 +1,785 @@
+import _thread
+import contextlib
+import gc
+import importlib.metadata
+import io
+import math
+import pathlib
+import re
+import signal
+import threading
+import time
+import weakref
+
+import numpy as np
+import pytest
+
+import ethorithm
+
+
+def sphere(x):
+    return float(np.sum(x * x))
+
+
+def bowl(objective=sphere):
+    return ethorithm.ContinuousProblem([-5.0, -5.0], [5.0, 5.0], objective)
+
+
+def ready(algorithm, seed=1, **params):
+    """An initialized optimizer on a small problem of the right kind."""
+    kinds = {a["id"]: a["kind"] for a in ethorithm.algorithms()}
+    problem = bowl() if kinds[algorithm] == "continuous" else ethorithm.random_tour(12, 1)
+    optimizer = ethorithm.make(algorithm)
+    optimizer.initialize(problem, seed, **params)
+    return optimizer
+
+
+ALGORITHMS = [a["id"] for a in ethorithm.algorithms()]
+
+
+def test_readme_example_matches_cpp():
+    problem = ethorithm.random_tour(30, 7)
+    ants = ethorithm.make("aco")
+    ants.initialize(problem, seed=42)
+    ants.step(100)
+    exact = ethorithm.solve_exact(problem)
+    assert ants.best_fitness == pytest.approx(45.0631, abs=1e-3)
+    assert exact.length == pytest.approx(44.7519, abs=1e-3)
+    assert exact.proven is True
+
+
+@pytest.mark.parametrize("algorithm", ALGORITHMS)
+def test_every_algorithm_steps(algorithm):
+    optimizer = ready(algorithm)
+    optimizer.step(5)
+    assert optimizer.iteration == 5
+    assert math.isfinite(optimizer.best_fitness)
+
+
+def test_wrong_cost_shape_is_value_error():
+    with pytest.raises(ValueError, match="costs"):
+        ethorithm.GraphProblem(np.zeros((3, 2)), np.ones((3, 4)))
+
+
+def test_unknown_parameter_is_value_error():
+    with pytest.raises(ValueError, match="ant_cuont"):
+        ethorithm.make("aco").initialize(ethorithm.random_tour(5, 1), 1, ant_cuont=3)
+
+
+@pytest.mark.parametrize("algorithm", ALGORITHMS)
+def test_step_before_initialize_is_runtime_error(algorithm):
+    optimizer = ethorithm.make(algorithm)
+    assert optimizer.iteration == 0
+    for use in (
+        optimizer.step,
+        lambda: optimizer.step(0),
+        optimizer.population,
+        lambda: optimizer.best_fitness,
+        lambda: optimizer.best_position,
+    ):
+        with pytest.raises(RuntimeError, match="initialize"):
+            use()
+
+
+@pytest.mark.parametrize("algorithm", ["pso", "ga", "abc"])
+def test_objective_exception_reaches_caller(algorithm):
+    error = KeyError("boom")
+
+    def explode(x):
+        raise error
+
+    optimizer = ethorithm.make(algorithm)
+    with pytest.raises(KeyError) as caught:
+        optimizer.initialize(bowl(explode), 1)
+    assert caught.value is error
+    assert "explode" in [entry.name for entry in caught.traceback]
+    with pytest.raises(RuntimeError):
+        optimizer.step()
+
+    optimizer.initialize(bowl(), 1)
+    optimizer.step()
+    assert math.isfinite(optimizer.best_fitness)
+
+
+@pytest.mark.parametrize("algorithm", ALGORITHMS)
+def test_population_is_a_copy(algorithm):
+    optimizer = ready(algorithm)
+    optimizer.step()
+    first = optimizer.population()
+    arrays = [first["positions"], first["fitness"], *first["channels"].values()]
+    for array in arrays:
+        array.fill(-1234.5)
+    first["roles"].fill("x")
+    optimizer.best_position.fill(-1)
+    again = optimizer.population()
+    for array in [again["positions"], again["fitness"], *again["channels"].values()]:
+        assert not np.any(array == -1234.5)
+    assert set(again["roles"]) <= set(again["role_names"])
+    assert not np.all(optimizer.best_position == -1)
+
+
+def test_exact_respects_time_limit():
+    problem = ethorithm.random_tour(150, 1)
+    start = time.monotonic()
+    result = ethorithm.solve_exact(problem, 0.5)
+    assert time.monotonic() - start < 5
+    assert sorted(result.tour) == list(range(150))
+
+
+# ---- Package ----
+
+
+def test_version_is_the_librarys():
+    assert ethorithm.__version__ == importlib.metadata.version("ethorithm")
+    cmake = pathlib.Path(__file__).parents[2] / "CMakeLists.txt"
+    if cmake.exists():  # not when the tests run from a source package
+        assert f"project(ethorithm VERSION {ethorithm.__version__} " in cmake.read_text(encoding="utf-8")
+
+
+def test_readme_example_prints_what_it_says():
+    readme = (pathlib.Path(__file__).parents[1] / "README.md").read_text(encoding="utf-8")
+    examples = re.findall(r"```python\n(.*?)```\s+It prints:\s+```text\n(.*?)```", readme, re.DOTALL)
+    assert examples
+    for code, expected in examples:
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            exec(code, {})
+        assert out.getvalue() == expected
+
+
+def test_algorithms_and_schema():
+    assert {a["id"]: (a["family"], a["kind"]) for a in ethorithm.algorithms()} == {
+        "pso": ("swarm", "continuous"),
+        "aco": ("ants", "graph"),
+        "nearest_untangle": ("heuristic", "graph"),
+        "mmas": ("ants", "graph"),
+        "ga": ("evolutionary", "continuous"),
+        "abc": ("swarm", "continuous"),
+    }
+    schema = {p["name"]: p for p in ethorithm.make("aco").schema()}
+    assert schema["ant_count"]["type"] == "integer"
+    assert isinstance(schema["ant_count"]["default"], int)
+    assert schema["evaporation"]["type"] == "real"
+    assert schema["evaporation"]["default"] == 0.5
+    assert all(set(p) == {"name", "type", "min", "max", "default", "description"} for p in schema.values())
+
+
+def test_make_checks_its_id():
+    with pytest.raises(ValueError, match="nope"):
+        ethorithm.make("nope")
+    with pytest.raises(TypeError, match="id"):
+        ethorithm.make(3)
+
+
+# ---- Input arrays ----
+
+NAN, INF = math.nan, math.inf
+POINTS = [[0, 0], [3, 0], [3, 4], [0, 4]]
+COSTS = [[0, 1, 2, 3], [4, 0, 5, 6], [7, 8, 0, 9], [10, 11, 12, 0]]  # depends on the direction
+
+
+def layouts(rows):
+    """The same numbers in every memory layout a caller might have."""
+    base = np.array(rows, dtype=np.float64)
+    padded = np.full((base.shape[0] * 2, base.shape[1] * 3), 99.0)
+    padded[::2, ::3] = base
+    readonly = base.copy()
+    readonly.setflags(write=False)
+    return {
+        "list": rows,
+        "strided": padded[::2, ::3],
+        "reversed": base[::-1, ::-1].copy()[::-1, ::-1],
+        "fortran": np.asfortranarray(base),
+        "transposed": base.T.copy().T,
+        "int64": base.astype(np.int64),
+        "uint8": base.astype(np.uint8),
+        "float32": base.astype(np.float32),
+        "big_endian": base.astype(">f8"),
+        "readonly": readonly,
+    }
+
+
+@pytest.mark.parametrize("layout", layouts(POINTS))
+def test_every_array_layout_is_read_correctly(layout):
+    problem = ethorithm.GraphProblem(layouts(POINTS)[layout], layouts(COSTS)[layout])
+    np.testing.assert_array_equal(problem.points, POINTS)
+    np.testing.assert_array_equal(problem.costs, COSTS)
+    box = ethorithm.ContinuousProblem(layouts(POINTS)[layout][1], layouts(COSTS)[layout][3][:2], sphere)
+    np.testing.assert_array_equal(box.lower, [3, 0])
+    np.testing.assert_array_equal(box.upper, [10, 11])
+
+
+def test_problems_are_copies():
+    points = np.array(POINTS, dtype=float)
+    problem = ethorithm.GraphProblem(points, name="square")
+    points[:] = 7
+    problem.points[:] = 7
+    problem.costs[:] = 7
+    np.testing.assert_array_equal(problem.points, POINTS)
+    assert problem.costs[0, 2] == 5
+    assert problem.name == "square"
+
+
+@pytest.mark.parametrize(
+    "points, error",
+    [
+        ([], ValueError),
+        (5, ValueError),
+        (np.zeros((4, 3)), ValueError),
+        (np.zeros((2, 4)), ValueError),
+        (np.zeros((4, 2, 1)), ValueError),
+        (np.zeros((2, 2)), ValueError),
+        ([[0, 0], [1, 1], [NAN, 0]], ValueError),
+        ([[0, 0], [1, 1], [INF, 0]], ValueError),
+        ([[0, 0], [1, 1], [2]], ValueError),
+        (np.ma.masked_equal(POINTS, 3), ValueError),
+        (np.zeros((20001, 2)), ValueError),
+        ([[0, 0], [1, 1], [2, None]], TypeError),
+        ([["0", "0"], ["1", "1"], ["2", "0"]], TypeError),
+        (np.zeros((3, 2), dtype=complex), TypeError),
+        (np.zeros((3, 2), dtype=bool), TypeError),
+        (None, TypeError),
+    ],
+)
+def test_bad_points(points, error):
+    with pytest.raises(error, match="points"):
+        ethorithm.GraphProblem(points)
+
+
+def test_bad_costs():
+    for bad in (np.ones(16), np.ones((4, 4, 1)), np.full((4, 4), NAN), np.full((4, 4), INF), np.full((4, 4), -1.0)):
+        with pytest.raises(ValueError, match="costs"):
+            ethorithm.GraphProblem(POINTS, bad)
+    with pytest.raises(TypeError, match="costs"):
+        ethorithm.GraphProblem(POINTS, "costs")
+
+
+@pytest.mark.parametrize(
+    "lower, upper, name, error",
+    [
+        ([0], [1, 1], "lower and upper", ValueError),
+        ([1], [0], "lower", ValueError),
+        ([], [1], "lower", ValueError),
+        ([0], 1, "upper", ValueError),
+        ([NAN], [1], "lower", ValueError),
+        ([0], [INF], "upper", ValueError),
+        ([[0]], [1], "lower", ValueError),
+        (["a"], [1], "lower", TypeError),
+    ],
+)
+def test_bad_bounds(lower, upper, name, error):
+    with pytest.raises(error, match=name):
+        ethorithm.ContinuousProblem(lower, upper, sphere)
+
+
+def test_bad_objective_and_name():
+    with pytest.raises(TypeError, match="objective"):
+        ethorithm.ContinuousProblem([0], [1], 3)
+    with pytest.raises(TypeError, match="name"):
+        ethorithm.ContinuousProblem([0], [1], sphere, name=3)
+    with pytest.raises(ValueError, match="name"):
+        ethorithm.GraphProblem(POINTS, name="\ud800")
+
+
+def test_random_tour_checks_its_arguments():
+    for n in (-1, 0, 2, 20001, 2**40, 2**70):
+        with pytest.raises(ValueError, match="^n"):
+            ethorithm.random_tour(n, 1)
+    with pytest.raises(TypeError, match="n must be an integer"):
+        ethorithm.random_tour(5.0, 1)
+
+
+def test_objects_without_init_do_not_crash():
+    empty = ethorithm.GraphProblem.__new__(ethorithm.GraphProblem)
+    empty_function = ethorithm.ContinuousProblem.__new__(ethorithm.ContinuousProblem)
+    for use in (
+        lambda: empty.points,
+        lambda: ethorithm.solve_exact(empty),
+        lambda: ethorithm.make("aco").initialize(empty, 1),
+        lambda: ethorithm.make("pso").initialize(empty_function, 1),
+        lambda: ethorithm.Optimizer.__new__(ethorithm.Optimizer).step(),
+    ):
+        with pytest.raises(TypeError, match="__init__"):
+            use()
+
+
+# ---- Seeds, counts and parameters ----
+
+
+def test_seeds():
+    optimizer = ethorithm.make("pso")
+    for seed in (0, 2**64 - 1, np.int64(3), np.uint64(2**64 - 1)):
+        optimizer.initialize(bowl(), seed)
+    for seed in (-1, 2**64, np.int64(-1)):
+        with pytest.raises(ValueError, match="seed"):
+            optimizer.initialize(bowl(), seed)
+        with pytest.raises(ValueError, match="seed"):
+            ethorithm.random_tour(5, seed)
+    for seed in (1.0, "1", None):
+        with pytest.raises(TypeError, match="seed"):
+            optimizer.initialize(bowl(), seed)
+
+
+def test_step_counts():
+    optimizer = ready("aco")
+    optimizer.step(0)
+    assert optimizer.iteration == 0
+    optimizer.step(n=np.int32(2))
+    assert optimizer.iteration == 2
+    with pytest.raises(ValueError, match="n must be"):
+        optimizer.step(-1)
+    with pytest.raises(TypeError, match="n must be"):
+        optimizer.step(1.5)
+    assert optimizer.iteration == 2
+
+
+def test_parameter_types():
+    # A whole number is an integer whatever its type, and True is 1, as elsewhere in Python.
+    for size in (3, 3.0, np.int8(3), np.float32(3), np.array(3)):
+        ready("ga", tournament_size=size)
+    ready("aco", local_search=True)
+    ready("aco", local_search=np.True_)
+    ready("aco", alpha=1, beta=np.float32(2.5))
+    for size in (3.5, NAN, INF, 99, -1, 10**400):
+        with pytest.raises(ValueError, match="tournament_size"):
+            ready("ga", tournament_size=size)
+    for size in ("3", None, [3], np.array([3]), 3 + 0j, np.complex128(3), np.array("3"), np.str_("3")):
+        with pytest.raises(TypeError, match="tournament_size"):
+            ready("ga", tournament_size=size)
+    with pytest.raises(ValueError, match="alpha"):
+        ready("aco", alpha=NAN)
+
+
+def test_wrong_kind_of_problem():
+    with pytest.raises(TypeError, match="problem for 'aco' must be a GraphProblem, not ContinuousProblem"):
+        ethorithm.make("aco").initialize(bowl(), 1)
+    with pytest.raises(TypeError, match="problem for 'pso' must be a ContinuousProblem, not NoneType"):
+        ethorithm.make("pso").initialize(None, 1)
+
+
+def test_set_explain():
+    optimizer = ready("pso")
+    optimizer.set_explain(True)
+    optimizer.step()
+    assert "explain_social" in optimizer.population()["channels"]
+    optimizer.set_explain(False)
+    assert "explain_social" not in optimizer.population()["channels"]
+    with pytest.raises(TypeError, match="on must be a bool"):
+        optimizer.set_explain("no")
+
+
+# ---- Runs ----
+
+
+@pytest.mark.parametrize("algorithm", ALGORITHMS)
+def test_same_seed_same_run(algorithm):
+    def run(*steps):
+        optimizer = ready(algorithm, seed=5)
+        for n in steps:
+            optimizer.step(n)
+        return optimizer.best_fitness, optimizer.best_position.tolist(), optimizer.population()["positions"].tolist()
+
+    assert run(20) == run(*[1] * 20)
+
+
+@pytest.mark.parametrize("algorithm", ALGORITHMS)
+def test_rejected_arguments_leave_the_run_alone(algorithm):
+    optimizer = ready(algorithm)
+    optimizer.step(3)
+    before = optimizer.best_fitness
+    problem = bowl() if algorithm in ("pso", "ga", "abc") else ethorithm.random_tour(5, 1)
+    with pytest.raises(ValueError, match="seed"):
+        optimizer.initialize(problem, -1)
+    with pytest.raises(ValueError, match="nonsense"):
+        optimizer.initialize(problem, 1, nonsense=1)
+    del problem
+    gc.collect()
+    assert (optimizer.iteration, optimizer.best_fitness) == (3, before)
+    optimizer.step()
+    assert optimizer.iteration == 4
+
+
+def test_failed_initialize_after_a_run():
+    walker = ready("nearest_untangle")
+    with pytest.raises(ValueError, match="symmetric"):
+        walker.initialize(ethorithm.GraphProblem(POINTS, COSTS), 1)
+    with pytest.raises(RuntimeError, match="initialize"):
+        walker.step()
+    walker.initialize(ethorithm.random_tour(5, 1), 1)
+    walker.step()
+
+
+# ---- Objectives ----
+
+
+def test_objective_error_in_a_step():
+    calls = 0
+
+    def sometimes(x):
+        nonlocal calls
+        calls += 1
+        if calls == 75:
+            raise OSError(5, "sensor lost")
+        return sphere(x)
+
+    optimizer = ethorithm.make("pso")
+    optimizer.initialize(bowl(sometimes), 1)
+    with pytest.raises(OSError, match="sensor lost"):
+        optimizer.step(10)
+    assert optimizer.iteration == 1  # 30 calls at the start, 30 in step 1, then the error
+    optimizer.step()
+    assert optimizer.iteration == 2
+
+
+@pytest.mark.parametrize("result", [None, "1.0", [1.0], np.array([1.0]), 1j, np.complex128(1), np.array("1")])
+def test_objective_must_return_a_number(result):
+    with pytest.raises(TypeError, match="objective's result must be a number"):
+        ethorithm.make("pso").initialize(bowl(lambda x: result), 1)
+
+
+@pytest.mark.parametrize("result", [1, True, 2.5, np.float32(2.5), np.int64(3), np.array(2.5)])
+def test_objective_may_return_any_number(result):
+    optimizer = ethorithm.make("pso")
+    optimizer.initialize(bowl(lambda x: result), 1)
+    assert optimizer.best_fitness == float(result)
+
+
+@pytest.mark.parametrize("algorithm", ["pso", "ga", "abc"])
+def test_nan_never_wins(algorithm):
+    optimizer = ethorithm.make(algorithm)
+    optimizer.initialize(bowl(lambda x: NAN if x[0] < 0 else sphere(x)), 1)
+    optimizer.step(20)
+    assert math.isfinite(optimizer.best_fitness)
+    assert optimizer.best_position[0] >= 0
+
+
+def test_objective_gets_its_own_copy():
+    def meddle(x):
+        assert x.shape == (2,) and x.dtype == np.float64
+        value = sphere(x)
+        x[:] = 1e9
+        return value
+
+    optimizer = ethorithm.make("pso")
+    optimizer.initialize(bowl(meddle), 1)
+    optimizer.step()
+    reference = ready("pso")
+    reference.step()
+    np.testing.assert_array_equal(optimizer.population()["positions"], reference.population()["positions"])
+
+
+@pytest.mark.parametrize("during", ["initialize", "step"])
+@pytest.mark.parametrize("action", ["step", "initialize", "population", "best_fitness", "set_explain"])
+def test_objective_cannot_use_its_own_optimizer(during, action):
+    optimizer = ethorithm.make("pso")
+    actions = {
+        "step": lambda: optimizer.step(),
+        "initialize": lambda: optimizer.initialize(bowl(), 1),
+        "population": lambda: optimizer.population(),
+        "best_fitness": lambda: optimizer.best_fitness,
+        "set_explain": lambda: optimizer.set_explain(True),
+    }
+    active = False
+
+    def recursive(x):
+        if active:
+            actions[action]()
+        return sphere(x)
+
+    problem = bowl(recursive)
+    optimizer.initialize(problem, 1)
+    active = True
+    with pytest.raises(RuntimeError, match="in use"):
+        if during == "step":
+            optimizer.step()
+        else:
+            optimizer.initialize(problem, 1)
+    active = False
+    optimizer.initialize(problem, 1)
+    optimizer.step()
+
+
+# ---- Lifetimes ----
+
+
+class Counted:
+    """An objective whose release can be observed."""
+
+    def __call__(self, x):
+        return sphere(x)
+
+
+def test_optimizer_keeps_its_problem_alive():
+    objective = Counted()
+    released = weakref.ref(objective)
+    optimizer = ethorithm.make("pso")
+    optimizer.initialize(bowl(objective), 1)
+    del objective
+    gc.collect()
+    assert released() is not None
+    optimizer.step(3)
+    optimizer.initialize(bowl(), 1)  # the next problem replaces it
+    gc.collect()
+    assert released() is None
+
+    ants = ethorithm.make("aco")
+    ants.initialize(ethorithm.random_tour(10, 1), 1)
+    gc.collect()
+    ants.step(3)
+
+
+def test_cycle_through_the_objective_is_collected():
+    objective = Counted()
+    objective.optimizer = ethorithm.make("pso")
+    objective.optimizer.initialize(bowl(objective), 1)
+    released = weakref.ref(objective)
+    del objective
+    gc.collect()
+    assert released() is None
+
+
+# ---- Threads and signals ----
+
+
+def test_other_threads_run_while_a_graph_problem_steps():
+    optimizer = ethorithm.make("aco")
+    optimizer.initialize(ethorithm.random_tour(100, 1), 1)
+    worker = threading.Thread(target=optimizer.step, args=(300,))
+    refused = 0
+    worker.start()
+    while worker.is_alive():
+        try:
+            optimizer.iteration
+        except RuntimeError as error:
+            assert "in use" in str(error)
+            refused += 1
+        time.sleep(0.001)
+    worker.join()
+    assert refused > 0
+    assert optimizer.iteration == 300
+
+
+@pytest.mark.parametrize("algorithm", ["aco", "pso"])
+def test_two_threads_on_one_optimizer(algorithm):
+    optimizer = ready(algorithm)
+    problem = bowl() if algorithm == "pso" else ethorithm.random_tour(12, 1)
+    succeeded = [0, 0]
+    unexpected = []
+
+    def work(index):
+        for i in range(300):
+            try:
+                if i % 50 == 49:
+                    optimizer.initialize(problem, i)
+                else:
+                    optimizer.step(2)
+                    optimizer.population()
+                succeeded[index] += 1
+            except Exception as error:
+                if not (isinstance(error, RuntimeError) and "in use" in str(error)):
+                    unexpected.append(error)
+
+    threads = [threading.Thread(target=work, args=(i,), daemon=True) for i in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(60)
+        assert not thread.is_alive()
+    assert not unexpected
+    assert sum(succeeded) > 0
+    optimizer.step()
+
+
+def test_two_optimizers_in_parallel_match_one_after_the_other():
+    problem = ethorithm.random_tour(40, 3)
+
+    def run(seed, results):
+        optimizer = ethorithm.make("mmas")
+        optimizer.initialize(problem, seed)
+        optimizer.step(50)
+        results[seed] = optimizer.best_fitness
+
+    serial, parallel = {}, {}
+    for seed in range(4):
+        run(seed, serial)
+    threads = [threading.Thread(target=run, args=(seed, parallel)) for seed in range(4)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert parallel == serial
+
+
+@contextlib.contextmanager
+def ctrl_c_after(seconds):
+    timer = threading.Timer(seconds, _thread.interrupt_main)
+    timer.start()
+    try:
+        yield
+    finally:
+        timer.join()
+
+
+def test_ctrl_c_stops_a_long_step():
+    optimizer = ready("aco")
+    start = time.monotonic()
+    with pytest.raises(KeyboardInterrupt), ctrl_c_after(0.3):
+        optimizer.step(10**12)
+    assert time.monotonic() - start < 10
+    done = optimizer.iteration
+    assert done > 0
+    optimizer.step()  # only whole steps ran, so the run can go on
+    assert optimizer.iteration == done + 1
+
+
+def test_ctrl_c_stops_the_exact_solver():
+    problem = ethorithm.random_tour(150, 1)
+    start = time.monotonic()
+    with pytest.raises(KeyboardInterrupt), ctrl_c_after(0.3):
+        ethorithm.solve_exact(problem, 60)
+    assert time.monotonic() - start < 10
+
+
+@pytest.mark.skipif(not hasattr(signal, "setitimer"), reason="needs a signal timer")
+def test_signals_arrive_when_the_objective_is_not_python_code():
+    class Alarm(Exception):
+        pass
+
+    def ring(signum, frame):
+        raise Alarm
+
+    optimizer = ethorithm.make("pso")
+    optimizer.initialize(bowl(math.fsum), 1)
+    previous = signal.signal(signal.SIGALRM, ring)
+    signal.setitimer(signal.ITIMER_REAL, 0.2)
+    try:
+        with pytest.raises(Alarm):
+            optimizer.step(10**12)
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous)
+
+
+# ---- Population ----
+
+
+def test_population_shapes():
+    ants = ready("aco", ant_count=7)
+    ants.set_explain(True)
+    ants.step()
+    snapshot = ants.population()
+    assert set(snapshot) == {"positions", "fitness", "roles", "role_names", "channels"}
+    assert snapshot["positions"].shape == (7, 2)
+    assert snapshot["fitness"].shape == (7,)
+    assert {name: channel.shape for name, channel in snapshot["channels"].items()} == {
+        "tour": (7, 12),
+        "pheromone": (12, 12),
+        "explain_choices": (7, 11 * 12),
+        "explain_deposit": (7, 1),
+        "explain_raw_tours": (7, 12),
+    }
+
+    snapshot = ready("abc", food_sources=6).population()
+    assert snapshot["positions"].shape == (12, 2)
+    channels = snapshot["channels"]
+    assert channels["source_index"].shape == (12, 1)
+    assert channels["food_positions"].shape == (6, 2)
+    assert channels["food_fitness"].shape == channels["trials"].shape == (6,)
+    np.testing.assert_allclose(channels["food_fitness"], [sphere(x) for x in channels["food_positions"]])
+
+
+def test_pheromone_is_indexed_from_to():
+    # Only the round 0, 1, 2, 3 is cheap, and only in that direction.
+    costs = np.full((4, 4), 100.0)
+    for i in range(4):
+        costs[i, (i + 1) % 4] = 1
+    ants = ethorithm.make("aco")
+    ants.initialize(ethorithm.GraphProblem(POINTS, costs), 1)
+    ants.step(20)
+    pheromone = ants.population()["channels"]["pheromone"]
+    assert ants.best_fitness == 4
+    assert all(pheromone[i, (i + 1) % 4] > pheromone[(i + 1) % 4, i] for i in range(4))
+
+
+def test_roles():
+    optimizer = ready("ga", elitism=2)
+    optimizer.step()
+    snapshot = optimizer.population()
+    assert snapshot["role_names"] == ["elite", "offspring"]
+    assert np.count_nonzero(snapshot["roles"] == "elite") == 2
+    assert snapshot["roles"].shape == snapshot["fitness"].shape
+
+
+def test_best_position():
+    ants = ready("aco")
+    assert ants.best_position.shape == (0,)  # no ant has walked yet
+    assert ants.best_fitness == INF
+    ants.step()
+    tour = ants.best_position
+    assert np.issubdtype(tour.dtype, np.integer)
+    costs = ethorithm.random_tour(12, 1).costs
+    assert costs[tour, np.roll(tour, -1)].sum() == pytest.approx(ants.best_fitness)
+
+    swarm = ready("pso")
+    assert swarm.best_position.shape == (2,)
+    assert sphere(swarm.best_position) == pytest.approx(swarm.best_fitness)
+
+
+# ---- Exact solver and TSPLIB ----
+
+
+def test_exact_result():
+    problem = ethorithm.random_tour(12, 1)
+    result = ethorithm.solve_exact(problem)
+    tour, length, proven = result
+    assert proven is result.proven is True
+    assert length == pytest.approx(problem.costs[tour, np.roll(tour, -1)].sum())
+    assert ethorithm.solve_exact(problem, INF).length == length
+    assert ethorithm.solve_exact(problem, 0).proven is False
+
+
+def test_exact_checks_its_arguments():
+    problem = ethorithm.random_tour(5, 1)
+    for seconds in (-1, NAN):
+        with pytest.raises(ValueError, match="max_seconds"):
+            ethorithm.solve_exact(problem, seconds)
+    with pytest.raises(TypeError, match="max_seconds"):
+        ethorithm.solve_exact(problem, "1")
+    with pytest.raises(TypeError, match="problem"):
+        ethorithm.solve_exact(bowl())
+    with pytest.raises(ValueError, match="symmetric"):
+        ethorithm.solve_exact(ethorithm.GraphProblem(POINTS, COSTS))
+
+
+SQUARE_TSP = """NAME: square
+TYPE: TSP
+DIMENSION: 4
+EDGE_WEIGHT_TYPE: EUC_2D
+NODE_COORD_SECTION
+1 0 0
+2 3 0
+3 3 4
+4 0 4
+EOF
+"""
+
+
+def test_load_tsplib(tmp_path):
+    path = tmp_path / "Größe.tsp"
+    path.write_text(SQUARE_TSP)
+    for argument in (path, str(path)):
+        problem = ethorithm.load_tsplib(argument)
+        assert problem.name == "square"
+        np.testing.assert_array_equal(problem.points, POINTS)
+        assert ethorithm.solve_exact(problem).length == 14
+
+
+def test_load_tsplib_errors(tmp_path):
+    with pytest.raises(FileNotFoundError, match="missing.tsp"):
+        ethorithm.load_tsplib(tmp_path / "missing.tsp")
+    damaged = tmp_path / "damaged.tsp"
+    damaged.write_text(SQUARE_TSP.replace("3 3 4", "3 3 four"))
+    with pytest.raises(ValueError, match=r"damaged\.tsp.*line 8"):
+        ethorithm.load_tsplib(damaged)
+    with pytest.raises(TypeError):
+        ethorithm.load_tsplib(3)
