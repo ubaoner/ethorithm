@@ -112,4 +112,4 @@ A channel with data for each agent has shape `(agents, k)`, also when `k` is 1. 
 
 ## License
 
-MIT, copyright Fadi Labib.
+MIT, copyright Fadi Labib. The compiled module contains [pybind11](https://github.com/pybind/pybind11), which has a BSD licence; the package brings both texts.

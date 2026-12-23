@@ -8,7 +8,10 @@ dynamic = ["version"]
 description = "Nature-inspired optimisation you can look inside: swarms, ants and genetic algorithms, step by step"
 readme = "README.md"
 requires-python = ">=3.10"
-license = "MIT"
+# The compiled module contains pybind11, whose licence asks for its notice. python/LICENSE is a copy of the one above:
+# a package cannot take licences from its parent folder.
+license = "MIT AND BSD-3-Clause"
+license-files = ["LICENSE", "LICENSE-pybind11.txt"]
 authors = [{ name = "Fadi Labib", email = "github@fadilabib.com" }]
 keywords = ["optimization", "metaheuristics", "tsp", "ant-colony", "particle-swarm", "genetic-algorithm"]
 classifiers = [
@@ -43,10 +46,6 @@ regex = 'project\(ethorithm VERSION (?P<value>[0-9.]+)'
 "../CMakeLists.txt" = "cpp/CMakeLists.txt"
 "../include" = "cpp/include"
 "../src" = "cpp/src"
-"../LICENSE" = "LICENSE"
-
-[tool.scikit-build.wheel.force-include]
-"LICENSE" = "${SKBUILD_METADATA_DIR}/licenses/LICENSE"
 
 [[tool.scikit-build.overrides]]
 if.from-sdist = true

@@ -144,6 +144,23 @@ def test_version_is_the_librarys():
         assert f"project(ethorithm VERSION {ethorithm.__version__} " in cmake.read_text(encoding="utf-8")
 
 
+def test_licences_are_installed():
+    package = importlib.metadata.distribution("ethorithm")
+    assert package.metadata["License-Expression"] == "MIT AND BSD-3-Clause"
+    assert package.metadata.get_all("License-File") == ["LICENSE", "LICENSE-pybind11.txt"]
+    texts = {path.name: path.read_text(encoding="utf-8") for path in package.files if "licenses" in path.parts}
+    assert set(texts) == {"LICENSE", "LICENSE-pybind11.txt"}
+    assert "Fadi Labib" in texts["LICENSE"]
+    assert "Wenzel Jakob" in texts["LICENSE-pybind11.txt"]
+    # Libraries bundled into the wheel would bring licences of their own.
+    compiled = [path.name for path in package.files if re.search(r"\.(so|pyd|dll|dylib)\b", path.name)]
+    assert len(compiled) == 1 and compiled[0].startswith("_core.")
+
+    original = pathlib.Path(__file__).parents[2] / "LICENSE"
+    if original.exists():  # not when the tests run from a source package
+        assert texts["LICENSE"] == original.read_text(encoding="utf-8")
+
+
 def test_readme_example_prints_what_it_says():
     here = pathlib.Path(__file__)
     readmes = [here.parents[1] / "README.md"]
