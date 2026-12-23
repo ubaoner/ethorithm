@@ -105,6 +105,24 @@ TEST(BranchAndBound, LowerBoundMonotone) {
   }
 }
 
+TEST(BranchAndBound, LowerBoundIsValidBeforeRunning) {
+  const GraphProblem p = tsp::random(30, 7);
+  exact::BranchAndBound bnb(p, heuristics::nearest_neighbour(p, 0));
+  double last = bnb.lower_bound();
+  EXPECT_EQ(last, 0.0);  // nothing is proven yet; costs are never negative
+  std::vector<double> bounds{last};
+  for (int k = 0; k < 100000 && !bnb.done(); ++k) {
+    bnb.run(1);
+    EXPECT_GE(bnb.lower_bound(), last) << "after " << bnb.nodes() << " nodes";
+    last = bnb.lower_bound();
+    bounds.push_back(last);
+  }
+  ASSERT_TRUE(bnb.done());
+  // A bound is only valid if it stays at or below the optimum, known once the search is done.
+  for (double b : bounds) EXPECT_LE(b, bnb.best_length() * (1 + 1e-9));
+  EXPECT_EQ(bnb.lower_bound(), bnb.best_length());
+}
+
 TEST(BranchAndBound, RespectsNodeBudget) {
   const GraphProblem p = tsp::random(60, 13);
   exact::BranchAndBound bnb(p, identity(60));

@@ -44,6 +44,7 @@ BranchAndBound::BranchAndBound(const GraphProblem& p, Tour upper_bound_tour)
 
 double BranchAndBound::lower_bound() const {
   if (done_) return best_length_;
+  if (!started_) return 0.0;  // the stack is still empty, which would read as "nothing left to search"
   double lb = best_length_;
   for (const Node& node : stack_) lb = std::min(lb, node.bound);
   return std::max(root_bound_, std::min(lb, best_length_));

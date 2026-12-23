@@ -25,7 +25,8 @@ class BranchAndBound {
   bool done() const { return done_; }       // search finished: best_tour() is proven optimal
   const Tour& best_tour() const { return best_; }  // starts at 0
   double best_length() const { return best_length_; }
-  // Global lower bound: no tour is shorter. Never falls while running; equals best_length() when done.
+  // Global lower bound: no tour is shorter. 0 before the first run() (costs are never negative). Never falls
+  // while running; equals best_length() when done.
   double lower_bound() const;
   std::size_t nodes() const { return nodes_; }  // search nodes expanded so far
 
