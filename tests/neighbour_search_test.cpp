@@ -221,6 +221,27 @@ TEST(NeighbourSearch, CoincidentStops) {
   EXPECT_EQ(stats.two_opt_moves + stats.or_opt_moves, 0u);
 }
 
+// Four groups of four stops at the corners of a square, visited in a crossing order. Lists must be long enough to
+// leave the group and reach the right other groups: 8 is, while 4 or 5 would only reach one other group.
+TEST(NeighbourSearch, ListsLongerThanAGroupMendLegsBetweenGroups) {
+  std::vector<Point2> points;
+  for (const Point2 corner : {Point2{0, 0}, Point2{10, 0}, Point2{10, 10}, Point2{0, 10}}) {
+    points.insert(points.end(), 4, corner);
+  }
+  const GraphProblem p = GraphProblem::from_points("groups", points);
+  Tour crossing;
+  for (const std::size_t group : {0u, 2u, 1u, 3u}) {
+    for (std::size_t i = 0; i < 4; ++i) crossing.push_back(4 * group + i);
+  }
+  ASSERT_GT(p.tour_length(crossing), 48.0);
+  Tour full = crossing;
+  local_search(p, full);
+  EXPECT_DOUBLE_EQ(p.tour_length(full), 40.0);
+  Tour listed = crossing;
+  local_search(p, NeighbourLists(p, 8), listed);
+  EXPECT_DOUBLE_EQ(p.tour_length(listed), 40.0);
+}
+
 TEST(NeighbourSearch, TinyProblems) {
   for (std::size_t n = 3; n <= 5; ++n) {
     for (Seed s = 1; s <= 20; ++s) {

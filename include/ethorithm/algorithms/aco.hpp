@@ -14,7 +14,8 @@ namespace ethorithm {
 // Ant Colony Optimization (Ant System) for tour problems. With the local_search param set to 1, each ant's
 // tour is polished with 2-opt + Or-opt (heuristics::local_search, keeping the ant's start first) before its
 // length counts and it deposits; that needs symmetric costs. With 0 (the default) nothing changes.
-// neighbour_count above 0 makes that polish faster with heuristics::NeighbourLists of that length.
+// neighbour_count above 0 makes that polish faster with heuristics::NeighbourLists of that length, which must be
+// well above the size of the largest group of stops close together.
 class Aco : public GraphOptimizer {
  public:
   std::string_view id() const override { return "aco"; }

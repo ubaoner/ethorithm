@@ -47,6 +47,8 @@ auto pop = optimizer->population();
 const ethorithm::Channel* velocity = pop.channel("velocity");
 ```
 
+`mmas` also publishes its trail limits, whether explain recording is on or not: the global channel `trail_limits` holds two numbers, the lowest and the highest pheromone a leg can have. An observer sees the previous round's limits until the `clamp` phase has run.
+
 ## Explain recording
 
 Explain recording is opt-in and off by default. With `set_explain(true)` (before or after `initialize`), `population()` adds `explain_*` channels showing the numbers behind the most recent step. It never changes the random sequence or the results, and uses no memory while off. `nearest_untangle` has no explain channels.
@@ -75,6 +77,8 @@ const auto* social = pop.channel("explain_social");
 ```
 
 Once explain is on and the optimizer is initialized, all its explain channels exist. They are zero-filled until the next step, also when you switch explain on in the middle of a run.
+
+`explain_choices` is by far the largest channel: ants * (n-1) * n doubles of 8 bytes. With 20 ants and 1,000 stops that is 20 * 999 * 1,000 * 8 bytes, about 160 MB, and every `population()` snapshot copies it.
 
 ## Road networks
 
@@ -162,7 +166,9 @@ while (!bnb.done()) bnb.run(2000);                       // incremental; the cal
 // bnb.best_tour() is proven optimal once done(); bnb.lower_bound() never falls while it runs
 ```
 
-`aco` and `mmas` can polish every ant's tour in the same way before it deposits: set `local_search` to 1. That tries every move, which takes most of the time on large problems. Set `neighbour_count` as well (0 to 50, default 0) to try only moves that join a stop to one of that many nearest stops; 10 is a good start. The tours differ slightly from the full search's, and a very short list can miss improvements. 0 keeps the full search, a count above n-1 is capped, and the parameter has no effect while `local_search` is 0.
+`aco` and `mmas` can polish every ant's tour in the same way before it deposits: set `local_search` to 1. That tries every move, which takes most of the time on large problems. Set `neighbour_count` as well (0 to 50, default 0) to try only moves that join a stop to one of that many nearest stops; 10 is a good start when the stops are spread evenly, where the tours are usually about as short as the full search's. 0 keeps the full search, a count above n-1 is capped, and the parameter has no effect while `local_search` is 0.
+
+Take care when stops lie in groups at or near one place, such as several stops at one address. If a group has more than `neighbour_count` stops, their lists hold only each other, and hardly any move between groups is tried. The result can then be no better than without the polish, or even worse. The count must be larger than the largest group, and well above it to reach more than one other group. If that is not possible, or you do not know the groups, use 0. The same holds for the `k` of `NeighbourLists`.
 
 Held-Karp dynamic programming (`exact::solve_tsp`) stays capped at 18 stops. Branch-and-bound has no size cap but its running time depends on the instance: random 60-stop problems are usually proven in well under a second, while larger ones may stay unproven. To time ten 60-stop problems on your machine, use a Release build:
 

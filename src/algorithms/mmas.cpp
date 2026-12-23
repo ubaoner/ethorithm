@@ -26,7 +26,8 @@ ParamSchema Mmas::schema() const {
       {"local_search", ParamType::Integer, 0, 1, 0,
        "1: polish each ant's tour with 2-opt + Or-opt before the best one deposits."},
       {"neighbour_count", ParamType::Integer, 0, 50, 0,
-       "With local_search 1, polish faster by only joining stops to this many of their nearest; 0: try every move."},
+       "With local_search 1, polish faster by only joining stops to this many of their nearest. Must be well above the "
+       "size of the largest group of stops close together. 0: try every move."},
   };
 }
 

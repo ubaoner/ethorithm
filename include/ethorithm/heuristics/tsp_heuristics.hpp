@@ -38,7 +38,8 @@ void or_opt(const GraphProblem& p, Tour& tour, LocalSearchStats* stats = nullptr
 // optimal for both neighbourhoods.
 void local_search(const GraphProblem& p, Tour& tour, LocalSearchStats* stats = nullptr);
 
-// The k stops closest to each stop. Build it once per problem and reuse it for every tour.
+// The k stops closest to each stop. Build it once per problem and reuse it for every tour. On clustered maps, choose
+// k with care: see local_search below.
 class NeighbourLists {
  public:
   // std::invalid_argument for k == 0 or asymmetric costs; k is capped at n-1.
@@ -57,8 +58,11 @@ class NeighbourLists {
 };
 
 // The faster local_search for larger problems: it only tries 2-opt and Or-opt moves that join a stop to one of
-// its k nearest, and looks again only around stops whose legs changed. The result is usually about as short as
-// the full search's, but the full search, or a second call, may still find a move in it.
+// its k nearest, and looks again only around stops whose legs changed. On evenly spread stops the result is
+// usually about as short as the full search's, but the full search, or a second call, may still find a move in it.
+// Stops in groups need more care. When a group of stops at or near one place has more than k stops, their lists hold
+// only each other, and hardly any move between groups is tried. k must be larger than the largest such group, and
+// well above it to reach more than one other group; otherwise use the full search.
 // Throws std::invalid_argument when `near` was built for a different number of stops.
 void local_search(const GraphProblem& p, const NeighbourLists& near, Tour& tour, LocalSearchStats* stats = nullptr);
 
