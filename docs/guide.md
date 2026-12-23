@@ -123,6 +123,8 @@ namespace eh = ethorithm::heuristics;
 
 ethorithm::Tour t = eh::nearest_neighbour(problem, 0);  // greedy tour
 eh::local_search(problem, t);                           // 2-opt + Or-opt until neither improves
+eh::NeighbourLists near(problem, 10);                   // each stop's 10 nearest; build once, reuse
+eh::local_search(problem, near, t);                     // the same moves, tried only between near stops: faster
 eh::MultiStart best(problem, 1);
 best.run(64);                                            // "best known": NN, randomised-NN and random restarts
 auto bound = ethorithm::bounds::held_karp_bound(problem, 1000, best.best_length());  // no tour is shorter
@@ -130,6 +132,8 @@ ethorithm::exact::BranchAndBound bnb(problem, best.best_tour());
 while (!bnb.done()) bnb.run(2000);                       // incremental; the caller sets the time budget
 // bnb.best_tour() is proven optimal once done(); bnb.lower_bound() never falls while it runs
 ```
+
+`aco` and `mmas` can polish every ant's tour in the same way before it deposits: set `local_search` to 1. That tries every move, which takes most of the time on large problems. Set `neighbour_count` as well (0 to 50, default 0) to try only moves that join a stop to one of that many nearest stops; 10 is a good start. The tours differ slightly from the full search's, and a very short list can miss improvements. 0 keeps the full search, a count above n-1 is capped, and the parameter has no effect while `local_search` is 0.
 
 Held-Karp dynamic programming (`exact::solve_tsp`) stays capped at 18 stops. Branch-and-bound has no size cap but its running time depends on the instance: random 60-stop problems are usually proven in well under a second, while larger ones may stay unproven. To time ten 60-stop problems on your machine, use a Release build:
 

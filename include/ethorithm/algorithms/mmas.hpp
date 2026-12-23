@@ -2,9 +2,11 @@
 #define ETHORITHM_ALGORITHMS_MMAS_HPP
 
 #include <cstddef>
+#include <optional>
 #include <string_view>
 #include <vector>
 
+#include "ethorithm/heuristics/tsp_heuristics.hpp"
 #include "ethorithm/optimizer.hpp"
 
 namespace ethorithm {
@@ -17,7 +19,7 @@ namespace ethorithm {
 //
 // Explain channels are Aco's, with "explain_deposit" 0 for every ant that does not lay trail (all of them when
 // the best tour so far does), plus the global "explain_deposit_source": 0 for the round's best, 1 for the best
-// so far. local_search works as in Aco and needs symmetric costs.
+// so far. local_search and neighbour_count work as in Aco; the polish needs symmetric costs.
 class Mmas : public GraphOptimizer {
  public:
   std::string_view id() const override { return "mmas"; }
@@ -45,6 +47,7 @@ class Mmas : public GraphOptimizer {
   double evaporation_ = 0.0;
   std::size_t global_best_every_ = 1;
   bool polish_ = false;  // local_search param: 2-opt + Or-opt on each ant's tour before its length counts
+  std::optional<heuristics::NeighbourLists> near_;  // neighbour_count param: set when the polish uses lists
   bool symmetric_ = true;  // symmetric costs: each leg's deposit goes on both directions
   double tau_min_ = 0.0;
   double tau_max_ = 0.0;

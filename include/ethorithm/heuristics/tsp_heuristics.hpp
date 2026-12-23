@@ -2,6 +2,7 @@
 #define ETHORITHM_HEURISTICS_TSP_HEURISTICS_HPP
 
 #include <cstddef>
+#include <vector>
 
 #include "ethorithm/problems/graph_problem.hpp"
 #include "ethorithm/rng.hpp"
@@ -11,8 +12,9 @@ namespace heuristics {
 
 // Classic tour construction and improvement for symmetric tour problems (cost(i, j) == cost(j, i) within a
 // relative 1e-9; every function throws std::invalid_argument otherwise). Neighbourhoods are the plain O(n^2)
-// ones and every scan runs in a fixed order, so results are identical across compilers and WebAssembly.
-// A move is taken only when it shortens the tour by more than 1e-9 x its length.
+// ones, except where NeighbourLists shorten them. Every scan runs in a fixed order, so results are identical
+// across compilers and WebAssembly. A move is taken only when it shortens the tour by more than 1e-9 x its
+// length.
 // Tours given to the improvers must be permutations of [0, n) (std::invalid_argument otherwise); they come
 // back rotated so that stop 0 is first.
 
@@ -35,6 +37,30 @@ void or_opt(const GraphProblem& p, Tour& tour, LocalSearchStats* stats = nullptr
 // 2-opt until none is left, then one Or-opt move, and again, until neither improves: the result is
 // optimal for both neighbourhoods.
 void local_search(const GraphProblem& p, Tour& tour, LocalSearchStats* stats = nullptr);
+
+// The k stops closest to each stop. Build it once per problem and reuse it for every tour.
+class NeighbourLists {
+ public:
+  // std::invalid_argument for k == 0 or asymmetric costs; k is capped at n-1.
+  explicit NeighbourLists(const GraphProblem& p, std::size_t k = 10);
+
+  std::size_t stops() const { return n_; }  // the number of stops the lists were built for
+  std::size_t k() const { return k_; }
+  // The k stops closest to `stop`, nearest first (ties: lower index first), never `stop` itself.
+  // Points into this object. Throws std::out_of_range for a bad stop.
+  const std::size_t* of(std::size_t stop) const;
+
+ private:
+  std::size_t n_;
+  std::size_t k_;
+  std::vector<std::size_t> flat_;  // n * k
+};
+
+// The faster local_search for larger problems: it only tries 2-opt and Or-opt moves that join a stop to one of
+// its k nearest, and looks again only around stops whose legs changed. The result is usually about as short as
+// the full search's, but the full search may still find a move in it.
+// Throws std::invalid_argument when `near` was built for a different number of stops.
+void local_search(const GraphProblem& p, const NeighbourLists& near, Tour& tour, LocalSearchStats* stats = nullptr);
 
 // Many local searches from different starting tours; the best one is the "best known" tour.
 // Restart 0 is the nearest-neighbour tour from stop 0; odd restarts are randomised nearest-neighbour tours

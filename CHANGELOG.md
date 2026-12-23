@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Add the `mmas` optimizer (`Family::Ants`): MAX-MIN Ant System. One tour lays pheromone per iteration, and every trail stays within limits published in the `trail_limits` channel. Its explain channels are ACO's plus `explain_deposit_source`. It takes the same `local_search` parameter as ACO.
+- Add `heuristics::NeighbourLists` and a `heuristics::local_search` overload that uses it: a faster polish that only tries moves joining a stop to one of its nearest. `aco` and `mmas` gain the matching `neighbour_count` parameter; with the default 0, results are unchanged.
 
 ## 0.4.1
 

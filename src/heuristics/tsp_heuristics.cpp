@@ -5,6 +5,7 @@
 #include <numeric>
 #include <stdexcept>
 
+#include "detail/neighbour_search.hpp"
 #include "detail/tour_search.hpp"
 
 namespace ethorithm {
@@ -84,6 +85,40 @@ void local_search(const GraphProblem& p, Tour& tour, LocalSearchStats* stats) {
   std::size_t two = 0;
   std::size_t orr = 0;
   detail::local_search(detail::costs_of(p), tour, &two, &orr);
+  add_stats(stats, two, orr);
+}
+
+NeighbourLists::NeighbourLists(const GraphProblem& p, std::size_t k) : n_(p.size()), k_(std::min(k, n_ - 1)) {
+  if (k == 0) throw std::invalid_argument("k: a neighbour list needs at least 1 stop");
+  require_symmetric(p);
+  const detail::Costs m = detail::costs_of(p);
+  flat_.reserve(n_ * k_);
+  std::vector<std::size_t> others;
+  for (std::size_t i = 0; i < n_; ++i) {
+    others.clear();
+    for (std::size_t j = 0; j < n_; ++j) {
+      if (j != i) others.push_back(j);
+    }
+    const auto end = others.begin() + static_cast<std::ptrdiff_t>(k_);
+    std::partial_sort(others.begin(), end, others.end(), [&](std::size_t a, std::size_t b) {
+      return m(i, a) != m(i, b) ? m(i, a) < m(i, b) : a < b;
+    });
+    flat_.insert(flat_.end(), others.begin(), end);
+  }
+}
+
+const std::size_t* NeighbourLists::of(std::size_t stop) const {
+  if (stop >= n_) throw std::out_of_range("NeighbourLists: stop out of range");
+  return flat_.data() + stop * k_;
+}
+
+void local_search(const GraphProblem& p, const NeighbourLists& near, Tour& tour, LocalSearchStats* stats) {
+  if (near.stops() != p.size())
+    throw std::invalid_argument("near: the lists were built for a different number of stops");
+  prepare(p, tour);
+  std::size_t two = 0;
+  std::size_t orr = 0;
+  detail::local_search(detail::costs_of(p), near, tour, &two, &orr);
   add_stats(stats, two, orr);
 }
 

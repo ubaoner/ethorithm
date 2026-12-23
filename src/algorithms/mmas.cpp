@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "detail/ant_walk.hpp"
+#include "detail/neighbour_search.hpp"
 #include "detail/tour_search.hpp"
 
 namespace ethorithm {
@@ -24,6 +25,8 @@ ParamSchema Mmas::schema() const {
        "Every this many iterations the best tour so far lays the trail, otherwise the iteration's best ant."},
       {"local_search", ParamType::Integer, 0, 1, 0,
        "1: polish each ant's tour with 2-opt + Or-opt before the best one deposits."},
+      {"neighbour_count", ParamType::Integer, 0, 50, 0,
+       "With local_search 1, polish faster by only joining stops to this many of their nearest; 0: try every move."},
   };
 }
 
@@ -104,6 +107,9 @@ void Mmas::do_initialize(const ResolvedParams& params) {
   if (polish_ && !symmetric_)
     throw std::invalid_argument("local_search: the 2-opt polish needs symmetric costs");
   n_ = p.size();
+  const std::size_t neighbour_count = params.integer("neighbour_count");
+  near_.reset();
+  if (polish_ && neighbour_count > 0) near_.emplace(p, neighbour_count);
   // This tour only sets the scale of the trails: it is neither an evaluation nor best().
   update_limits(p.tour_length(detail::nearest_neighbour(detail::costs_of(p), 0)));
   pheromone_.assign(n_ * n_, tau_max_);
@@ -125,7 +131,12 @@ void Mmas::do_step() {
     // explain_choices describes this walk, not the polished tour published below.
     if (explain())
       std::copy(tour.begin(), tour.end(), explain_raw_tours_.begin() + static_cast<std::ptrdiff_t>(a * n_));
-    if (polish_) detail::local_search(detail::costs_of(p), tour);  // keeps `start` first
+    // Either polish keeps `start` first.
+    if (near_) {
+      detail::local_search(detail::costs_of(p), *near_, tour);
+    } else if (polish_) {
+      detail::local_search(detail::costs_of(p), tour);
+    }
     starts_[a] = start;
     std::copy(tour.begin(), tour.end(), tours_.begin() + static_cast<std::ptrdiff_t>(a * n_));
     lengths_[a] = p.tour_length(tour);
