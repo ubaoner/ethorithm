@@ -28,8 +28,6 @@ class Aco : public GraphOptimizer {
 
  private:
   void require_initialized() const;
-  // choices: when non-null, (n-1)*n doubles receiving the per-decision probabilities.
-  Tour build_tour(std::size_t start, double* choices);
   void reset_explain_storage();
 
   std::size_t ants_ = 0;

@@ -1,16 +1,15 @@
 #include "ethorithm/algorithms/aco.hpp"
 
 #include <algorithm>
-#include <cmath>
 #include <limits>
 #include <stdexcept>
 
+#include "detail/ant_walk.hpp"
 #include "detail/tour_search.hpp"
 
 namespace ethorithm {
 
 namespace {
-constexpr double MIN_COST = 1e-9;
 constexpr double MIN_PHEROMONE = 1e-12;
 }  // namespace
 
@@ -103,57 +102,6 @@ void Aco::do_initialize(const ResolvedParams& params) {
   reset_explain_storage();
 }
 
-Tour Aco::build_tour(std::size_t start, double* choices) {
-  const auto& p = problem();
-  Tour tour;
-  tour.reserve(n_);
-  std::vector<bool> visited(n_, false);
-  std::vector<std::size_t> candidates;
-  std::vector<double> cumulative;
-  tour.push_back(start);
-  visited[start] = true;
-  while (tour.size() < n_) {
-    const std::size_t i = tour.back();
-    candidates.clear();
-    cumulative.clear();
-    double total = 0.0;
-    for (std::size_t j = 0; j < n_; ++j) {
-      if (visited[j]) continue;
-      const double eta = 1.0 / std::max(p.cost(i, j), MIN_COST);
-      const double w = std::pow(pheromone_[i * n_ + j], alpha_) * std::pow(eta, beta_);
-      candidates.push_back(j);
-      total += w;
-      cumulative.push_back(total);
-    }
-    std::size_t chosen = candidates.size() - 1;
-    const bool weighted = total > 0.0 && std::isfinite(total);
-    if (choices) {
-      // Row for this decision: widths of the cumulative intervals, i.e. the exact intervals the roulette uses.
-      double* row = choices + (tour.size() - 1) * n_;
-      std::fill(row, row + n_, 0.0);
-      for (std::size_t k = 0; k < candidates.size(); ++k) {
-        const double w = cumulative[k] - (k == 0 ? 0.0 : cumulative[k - 1]);
-        row[candidates[k]] = weighted ? w / total : 1.0 / static_cast<double>(candidates.size());
-      }
-    }
-    if (weighted) {
-      const double r = rng().uniform() * total;
-      for (std::size_t k = 0; k < candidates.size(); ++k) {
-        if (r < cumulative[k]) {
-          chosen = k;
-          break;
-        }
-      }
-    } else {
-      chosen = rng().uniform_index(candidates.size());
-    }
-    const std::size_t next = candidates[chosen];
-    tour.push_back(next);
-    visited[next] = true;
-  }
-  return tour;
-}
-
 void Aco::do_step() {
   const auto& p = problem();
 
@@ -161,7 +109,7 @@ void Aco::do_step() {
   for (std::size_t a = 0; a < ants_; ++a) {
     const std::size_t start = rng().uniform_index(n_);
     double* choices = explain() ? &explain_choices_[a * (n_ - 1) * n_] : nullptr;
-    Tour tour = build_tour(start, choices);
+    Tour tour = detail::ant_walk(p, pheromone_, alpha_, beta_, start, rng(), choices);
     // explain_choices describes this walk, not the polished tour published below.
     if (explain())
       std::copy(tour.begin(), tour.end(), explain_raw_tours_.begin() + static_cast<std::ptrdiff_t>(a * n_));
@@ -170,7 +118,7 @@ void Aco::do_step() {
     std::copy(tour.begin(), tour.end(), tours_.begin() + static_cast<std::ptrdiff_t>(a * n_));
     lengths_[a] = p.tour_length(tour);
     count_evaluations();
-    if (explain()) explain_deposit_[a] = deposit_ / std::max(lengths_[a], MIN_COST);
+    if (explain()) explain_deposit_[a] = deposit_ / std::max(lengths_[a], detail::MIN_COST);
     if (lengths_[a] < best_.fitness) {
       best_.fitness = lengths_[a];
       best_.position.assign(tour.begin(), tour.end());
@@ -182,7 +130,7 @@ void Aco::do_step() {
 
   announce("deposit");
   for (std::size_t a = 0; a < ants_; ++a) {
-    const double amount = deposit_ / std::max(lengths_[a], MIN_COST);
+    const double amount = deposit_ / std::max(lengths_[a], detail::MIN_COST);
     for (std::size_t k = 0; k < n_; ++k) {
       const std::size_t i = tours_[a * n_ + k];
       const std::size_t j = tours_[a * n_ + (k + 1) % n_];
