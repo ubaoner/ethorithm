@@ -7,6 +7,7 @@ The [README](../README.md) shows what the library is for and how to install it. 
 - [Explain recording](#explain-recording)
 - [Road networks](#road-networks)
 - [Stop pools](#stop-pools)
+- [TSPLIB maps](#tsplib-maps)
 - [Exact solver](#exact-solver)
 - [Baselines, bounds and exact solvers](#baselines-bounds-and-exact-solvers)
 - [WebAssembly](#webassembly)
@@ -98,6 +99,30 @@ std::vector<std::size_t> path = table.route(4, 9);  // node path between pool st
 ```
 
 `RoadNetwork::edge_index(a, b)` names the street edge between two neighbouring nodes (`RoadNetwork::npos` otherwise).
+
+## TSPLIB maps
+
+[TSPLIB](https://comopt.ifi.uni-heidelberg.de/software/TSPLIB95/) is a well-known collection of tour problems with published best lengths, and its file format is widely used. `tsplib::load` reads a map from a file, `tsplib::read` from any `std::istream`:
+
+```cpp
+ethorithm::GraphProblem problem = ethorithm::tsplib::load("berlin52.tsp");  // unpack the .gz first
+```
+
+| Field | Supported |
+|-------|-----------|
+| `TYPE` | `TSP`, `ATSP` (costs that depend on the direction) |
+| `EDGE_WEIGHT_TYPE` | `EUC_2D`, `CEIL_2D`, `ATT`, `GEO`, `EXPLICIT` |
+| `EDGE_WEIGHT_FORMAT`, for `EXPLICIT` | `FULL_MATRIX`, `UPPER_ROW`, `LOWER_ROW`, `UPPER_DIAG_ROW`, `LOWER_DIAG_ROW` |
+
+Distances are rounded the way the format prescribes, so tour lengths compare directly with the published ones. A map has 3 to `tsplib::MAX_STOPS` (5000) stops; the cost matrix takes n * n doubles, 200 MB at the limit. An `EXPLICIT` map takes its points from `DISPLAY_DATA_SECTION`; without any coordinates, its stops stand on a circle, for drawing only.
+
+Damaged files throw `std::invalid_argument` naming the field and line. So does anything the reader does not support, including sections that would change the answer, such as `FIXED_EDGES_SECTION`. Other unknown `KEY: value` lines are ignored.
+
+The library does not ship TSPLIB files. With `burma14`, `ulysses16`, `att48`, `eil51` and `berlin52` unpacked in a folder, this test proves their published optimal lengths again:
+
+```bash
+ETHORITHM_TSPLIB_DIR=/path/to/folder ./build/tests/ethorithm_tests --gtest_filter=Tsplib.KnownOptima
+```
 
 ## Exact solver
 

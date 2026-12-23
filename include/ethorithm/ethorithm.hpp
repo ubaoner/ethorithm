@@ -13,6 +13,7 @@
 #include "ethorithm/problems/benchmarks.hpp"
 #include "ethorithm/problems/graph_problem.hpp"
 #include "ethorithm/problems/tsp.hpp"
+#include "ethorithm/problems/tsplib.hpp"
 #include "ethorithm/problems/road_network.hpp"
 #include "ethorithm/exact/tsp_exact.hpp"
 #include "ethorithm/exact/branch_and_bound.hpp"
