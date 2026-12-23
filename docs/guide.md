@@ -60,6 +60,10 @@ Explain recording is opt-in and off by default. With `set_explain(true)` (before
 | `aco` | `explain_choices` | agent / (n-1)*n | Decision k of an ant: probability of each city (0 for visited cities) |
 | `aco` | `explain_deposit` | agent / 1 | Pheromone amount the ant deposits |
 | `aco` | `explain_raw_tours` | agent / n | The ant's own walk, which `explain_choices` describes; differs from `tour` when `local_search` rewrites it |
+| `mmas` | `explain_choices` | agent / (n-1)*n | As for `aco` |
+| `mmas` | `explain_deposit` | agent / 1 | Pheromone amount the ant deposits: 0 for all but the round's best ant, and for that one too when the best tour so far deposits |
+| `mmas` | `explain_raw_tours` | agent / n | As for `aco` |
+| `mmas` | `explain_deposit_source` | global / 1 | Which tour deposits: 0 the round's best, 1 the best so far |
 
 ```cpp
 ethorithm::Pso pso;

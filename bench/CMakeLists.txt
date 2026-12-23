@@ -1,0 +1,11 @@
+# Run by hand (about a minute), so it is neither a CTest entry nor installed. See docs/benchmarks.md.
+add_executable(tour_quality tour_quality.cpp)
+target_link_libraries(tour_quality PRIVATE ethorithm::ethorithm)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+  target_compile_options(tour_quality PRIVATE -Wall -Wextra -Wpedantic)
+  if(ETHORITHM_WERROR)
+    target_compile_options(tour_quality PRIVATE -Werror)
+  endif()
+elseif(MSVC)
+  target_compile_options(tour_quality PRIVATE /W4)
+endif()

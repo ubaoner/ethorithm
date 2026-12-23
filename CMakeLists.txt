@@ -3,6 +3,7 @@ project(ethorithm VERSION 0.4.1 LANGUAGES CXX)
 
 option(ETHORITHM_BUILD_TESTS "Build ethorithm unit tests" ${PROJECT_IS_TOP_LEVEL})
 option(ETHORITHM_BUILD_EXAMPLES "Build ethorithm examples" ${PROJECT_IS_TOP_LEVEL})
+option(ETHORITHM_BUILD_BENCH "Build the ethorithm tour quality benchmark" OFF)
 option(ETHORITHM_WERROR "Treat compiler warnings as errors" OFF)
 
 set(CMAKE_CXX_STANDARD 17)
@@ -107,4 +108,8 @@ endif()
 # After enable_testing(), so the examples' CTest entries register when tests are on.
 if(ETHORITHM_BUILD_EXAMPLES)
   add_subdirectory(examples)
+endif()
+
+if(ETHORITHM_BUILD_BENCH)
+  add_subdirectory(bench)
 endif()

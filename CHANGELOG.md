@@ -6,6 +6,7 @@
 - Add `heuristics::NeighbourLists` and a `heuristics::local_search` overload that uses it: a faster polish that only tries moves joining a stop to one of its nearest. `aco` and `mmas` gain the matching `neighbour_count` parameter; with the default 0, results are unchanged.
 - Add `tsplib::read` and `tsplib::load`: maps in the TSPLIB format, with its rounded distances, up to `tsplib::MAX_STOPS` (5000) stops.
 - `GraphProblem::is_symmetric()` compares the two directions of a leg by relative difference only, as documented. Costs that differ by direction no longer count as symmetric for being tiny (around 1e-10); the full `heuristics::local_search` could run forever on them. Functions that need symmetric costs now throw `std::invalid_argument` there, and `aco` deposits only in the direction each ant walked.
+- Add a tour quality benchmark, `bench/tour_quality.cpp`, with results in `docs/benchmarks.md`. `ETHORITHM_BUILD_BENCH` (default off) builds it.
 - A test that hangs fails after 120 seconds under CTest.
 
 ## 0.4.1

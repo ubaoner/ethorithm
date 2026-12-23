@@ -49,9 +49,22 @@ It is not the fastest solver. For the fastest solver on large tours, use a dedic
 | `nearest_untangle` | Nearest Neighbour + Local Search | Heuristic | Graph (TSP) |
 | `mmas` | MAX-MIN Ant System | Ants | Graph (TSP) |
 
-ACO's `local_search` parameter (0 or 1, default 0) polishes each ant's tour with 2-opt + Or-opt before it deposits ("ants + 2-opt polish"); `mmas` has the same parameter. `nearest_untangle` is the classic baseline as a steppable optimizer: the nearest-neighbour tour, then up to `moves_per_iteration` improving moves per iteration (default 1) until none is left. The polish and `nearest_untangle` need symmetric costs.
+ACO's `local_search` parameter (0 or 1, default 0) polishes each ant's tour with 2-opt + Or-opt before it deposits ("ants + 2-opt polish"). On larger maps, add `neighbour_count` (such as 10; default 0) to polish faster by only joining stops to their nearest ones. `mmas` has the same two parameters. `nearest_untangle` is the classic baseline as a steppable optimizer: the nearest-neighbour tour, then up to `moves_per_iteration` improving moves per iteration (default 1) until none is left. The polish and `nearest_untangle` need symmetric costs.
 
 Genetic Algorithm and Artificial Bee Colony are next on the roadmap.
+
+## How good are the tours?
+
+How much longer the tours are than the best known ones, as the mean over five random maps per size. The ants ran 200 rounds; "+ polish" is `local_search` 1 with `neighbour_count` 10:
+
+| Stops | Nearest neighbour | `aco` | `aco` + polish | `mmas` | `mmas` + polish | References proven |
+|------:|------:|------:|------:|------:|------:|:-----:|
+| 20 | 16.95% | 0.26% | 0.00% | 0.14% | 0.00% | 5 of 5 |
+| 50 | 28.82% | 3.13% | 0.00% | 1.34% | 0.00% | 5 of 5 |
+| 100 | 27.16% | 5.74% | 0.00% | 1.54% | 0.00% | 3 of 5 |
+| 150 | 26.47% | 10.01% | 0.01% | 3.24% | 0.00% | 1 of 5 |
+
+Where a reference is not proven, a shorter tour may exist. The rounds are equal but the time is not: polishing takes longer. [docs/benchmarks.md](docs/benchmarks.md) has the times, the method and the command to run it yourself.
 
 ## Install
 
@@ -66,7 +79,7 @@ FetchContent_MakeAvailable(ethorithm)
 target_link_libraries(my_app PRIVATE ethorithm::ethorithm)
 ```
 
-Tests and examples are off by default when Ethorithm is consumed as a subproject.
+Tests and examples are off by default when Ethorithm is consumed as a subproject. The benchmark is always off unless you set `ETHORITHM_BUILD_BENCH`.
 
 With `find_package`, install the library first:
 
@@ -109,6 +122,7 @@ sudo apt install -y clang lld
 
 - [examples/](examples/): small programs to copy from: [a tour](examples/solve_tour.cpp), [your own function](examples/custom_function.cpp), [a street network](examples/street_network.cpp) and [the picture above](examples/draw_tour.cpp).
 - [docs/guide.md](docs/guide.md): observers, explain recording, road networks, exact solvers, bounds and WebAssembly.
+- [docs/benchmarks.md](docs/benchmarks.md): tour quality and time, and how to measure them.
 - [CONTRIBUTING.md](CONTRIBUTING.md): how to contribute.
 
 ## License
