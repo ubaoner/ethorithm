@@ -18,6 +18,8 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
   if(ETHORITHM_WERROR)
     target_compile_options(ethorithm_tests PRIVATE -Werror)
   endif()
+elseif(MSVC)
+  target_compile_options(ethorithm_tests PRIVATE /W4)
 endif()
 
 include(GoogleTest)

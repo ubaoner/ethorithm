@@ -59,6 +59,8 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
   if(ETHORITHM_WERROR)
     target_compile_options(ethorithm PRIVATE -Werror)
   endif()
+elseif(MSVC)
+  target_compile_options(ethorithm PRIVATE /W4)
 endif()
 
 if(PROJECT_IS_TOP_LEVEL)
