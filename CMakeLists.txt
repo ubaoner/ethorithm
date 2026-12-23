@@ -30,6 +30,7 @@ add_library(ethorithm
   src/exact/branch_and_bound.cpp
   src/detail/tour_search.cpp
   src/detail/ant_walk.cpp
+  src/detail/ant_colony.cpp
   src/detail/neighbour_search.cpp
   src/heuristics/tsp_heuristics.cpp
   src/bounds/held_karp_bound.cpp
