@@ -6,6 +6,7 @@
 #include <limits>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "ethorithm/algorithms/aco.hpp"
@@ -22,19 +23,20 @@ struct Limits {
   double max;
 };
 
-// The trail limits the library should derive from a tour of length `length`, with the default evaporation 0.1.
-Limits limits_for(double length, std::size_t n) {
+// The trail limits the library should derive from a tour of length `length`.
+Limits limits_for(double length, std::size_t n, double evaporation = 0.1) {
   const double r = std::pow(0.05, 1.0 / static_cast<double>(n));
-  const double hi = 1.0 / (0.1 * std::max(length, 1e-9));
+  const double hi = 1.0 / (evaporation * std::max(length, 1e-9));
   return {std::min(hi, hi * (1.0 - r) / ((static_cast<double>(n) / 2.0 - 1.0) * r)), hi};
 }
 
-// Replays one round's evaporation, deposit and clamp with the default params (evaporation 0.1), given the tour
-// that lays trail, in the library's order of operations, so the result can be compared bit for bit.
+// Replays one round's evaporation, deposit and clamp, given the tour that lays trail, in the library's order of
+// operations, so the result can be compared bit for bit.
 std::vector<double> replay_pheromone(std::vector<double> pheromone, const std::vector<double>& tour, double length,
-                                     const std::vector<double>& limits, bool both_directions) {
+                                     const std::vector<double>& limits, bool both_directions,
+                                     double evaporation = 0.1) {
   const std::size_t n = tour.size();
-  for (double& t : pheromone) t *= 1.0 - 0.1;
+  for (double& t : pheromone) t *= 1.0 - evaporation;
   const double amount = 1.0 / std::max(length, 1e-9);
   for (std::size_t k = 0; k < n; ++k) {
     const auto i = static_cast<std::size_t>(tour[k]);
@@ -179,6 +181,60 @@ TEST(Mmas, DepositFollowsTheSchedule) {
   EXPECT_TRUE(sources_differ);  // otherwise this test could not tell the two sources apart
 }
 
+TEST(Mmas, ScheduleAndEvaporationFollowTheParams) {
+  const std::size_t n = 20;
+  Params params;
+  params.set("global_best_every", 3);
+  params.set("evaporation", 0.3);
+  Mmas mmas;
+  mmas.initialize(tsp::random(n, 3), params, 1);
+  bool sources_differ = false;
+  for (int round = 1; round <= 12; ++round) {
+    SCOPED_TRACE(testing::Message() << "round " << round);
+    const auto before = mmas.population().channel("pheromone")->data;
+    mmas.step();
+    const Population pop = mmas.population();
+    const std::size_t ant = round_best(pop);
+    const bool from_best = round % 3 == 0;
+    sources_differ = sources_differ || (from_best && pop.fitness[ant] > mmas.best().fitness);
+    const auto& limits = pop.channel("trail_limits")->data;
+    const Limits expected = limits_for(mmas.best().fitness, n, 0.3);
+    EXPECT_DOUBLE_EQ(limits[0], expected.min);
+    EXPECT_DOUBLE_EQ(limits[1], expected.max);
+    EXPECT_EQ(pop.channel("pheromone")->data,
+              replay_pheromone(before, from_best ? mmas.best().position : tour_of(pop, ant),
+                               from_best ? mmas.best().fitness : pop.fitness[ant], limits, true, 0.3));
+  }
+  EXPECT_TRUE(sources_differ);  // otherwise this test could not tell the two sources apart
+}
+
+// An observer sees this round's depositor from `evaporate` on, not the previous round's.
+TEST(Mmas, ExplainNamesTheDepositorDuringTheDepositPhases) {
+  struct Obs : Observer {
+    std::vector<Population> seen;
+    void on_phase(std::string_view phase, const OptimizerBase& o) override {
+      if (phase != "construct_tours") seen.push_back(o.population());
+    }
+  } obs;
+  Mmas mmas;
+  mmas.set_explain(true);
+  mmas.initialize(tsp::random(20, 3), {}, 1);
+  mmas.set_observer(&obs);
+  for (int round = 1; round <= 10; ++round) {
+    SCOPED_TRACE(testing::Message() << "round " << round);
+    obs.seen.clear();
+    mmas.step();
+    ASSERT_EQ(obs.seen.size(), 3u);  // evaporate, deposit, clamp
+    for (const Population& pop : obs.seen) {
+      std::vector<double> expected(pop.size(), 0.0);
+      const std::size_t ant = round_best(pop);
+      if (round % 5 != 0) expected[ant] = 1.0 / pop.fitness[ant];
+      EXPECT_EQ(pop.channel("explain_deposit")->data, expected);
+      EXPECT_EQ(pop.channel("explain_deposit_source")->data[0], round % 5 == 0 ? 1.0 : 0.0);
+    }
+  }
+}
+
 // Six stops, not four as in the Aco test: with four or fewer the limits meet, so every trail stays equal.
 TEST(Mmas, AsymmetricDepositIsDirected) {
   const std::size_t n = 6;
@@ -223,8 +279,14 @@ TEST(Mmas, OverflowingLengthsStillStep) {
   std::vector<double> cost(16, 1e308);
   const GraphProblem g("huge", {{0, 0}, {1, 0}, {1, 1}, {0, 1}}, cost);
   Mmas mmas;
+  mmas.set_explain(true);
   mmas.initialize(g, {}, 1);
-  for (int i = 0; i < 10; ++i) mmas.step();
+  for (int round = 1; round <= 10; ++round) {
+    mmas.step();
+    const Population pop = mmas.population();
+    EXPECT_EQ(pop.channel("explain_deposit")->data, std::vector<double>(pop.size(), 0.0)) << "round " << round;
+    EXPECT_EQ(pop.channel("explain_deposit_source")->data[0], 0.0) << "round " << round;
+  }
   EXPECT_TRUE(mmas.best().position.empty());
   const Population pop = mmas.population();
   expect_finite_trails(pop);

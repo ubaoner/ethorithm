@@ -136,12 +136,10 @@ void Mmas::do_step() {
     }
   }
 
-  announce("evaporate");
-  for (double& t : pheromone_) t *= 1.0 - evaporation_;  // the clamp below keeps every trail alive
-
-  announce("deposit");
-  // iteration() counts finished rounds, so this round's 1-based number is one more.
-  const bool from_best = (iteration() + 1) % global_best_every_ == 0;
+  // Choose this round's depositor before the next announce, so observers see it from `evaporate` on.
+  // iteration() counts finished rounds, so this round's 1-based number is one more. When every length so far
+  // overflowed to infinity there is no best tour, and the round's first ant lays an amount of 0.
+  const bool from_best = (iteration() + 1) % global_best_every_ == 0 && !best_.position.empty();
   const auto ant = static_cast<std::size_t>(std::min_element(lengths_.begin(), lengths_.end()) - lengths_.begin());
   Tour trail;
   if (from_best) {
@@ -151,17 +149,21 @@ void Mmas::do_step() {
     trail.assign(first, first + static_cast<std::ptrdiff_t>(n_));
   }
   const double amount = 1.0 / std::max(from_best ? best_.fitness : lengths_[ant], detail::MIN_COST);
-  // trail is empty when every length so far overflowed to infinity: there is no best tour to lay.
-  for (std::size_t k = 0; k < trail.size(); ++k) {
-    const std::size_t i = trail[k];
-    const std::size_t j = trail[(k + 1) % n_];
-    pheromone_[i * n_ + j] += amount;
-    if (symmetric_) pheromone_[j * n_ + i] += amount;
-  }
   if (explain()) {
     std::fill(explain_deposit_.begin(), explain_deposit_.end(), 0.0);
     if (!from_best) explain_deposit_[ant] = amount;
     explain_deposit_source_[0] = from_best ? 1.0 : 0.0;
+  }
+
+  announce("evaporate");
+  for (double& t : pheromone_) t *= 1.0 - evaporation_;  // the clamp below keeps every trail alive
+
+  announce("deposit");
+  for (std::size_t k = 0; k < n_; ++k) {
+    const std::size_t i = trail[k];
+    const std::size_t j = trail[(k + 1) % n_];
+    pheromone_[i * n_ + j] += amount;
+    if (symmetric_) pheromone_[j * n_ + i] += amount;
   }
 
   announce("clamp");

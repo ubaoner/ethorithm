@@ -12,6 +12,7 @@ namespace ethorithm {
 // MAX-MIN Ant System for tour problems. The ants walk as in Aco, but only one tour lays trail each round: the
 // round's best, or the best so far in every global_best_every-th round. Every trail is then clamped into
 // [min, max], so no leg dominates or dies out; population() carries these as the global channel "trail_limits".
+// During a round "trail_limits" still holds the previous round's limits until the `clamp` phase has run.
 // With four stops or fewer the two limits meet, so all trails stay equal and only distance guides the ants.
 //
 // Explain channels are Aco's, with "explain_deposit" 0 for every ant that does not lay trail (all of them when
