@@ -21,5 +21,6 @@
 #include "ethorithm/algorithms/pso.hpp"
 #include "ethorithm/algorithms/aco.hpp"
 #include "ethorithm/algorithms/nearest_untangle.hpp"
+#include "ethorithm/algorithms/mmas.hpp"
 
 #endif  // ETHORITHM_ETHORITHM_HPP

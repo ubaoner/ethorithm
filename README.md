@@ -47,8 +47,9 @@ It is not the fastest solver. For the fastest solver on large tours, use a dedic
 | `pso` | Particle Swarm Optimization | Swarm | Continuous |
 | `aco` | Ant Colony Optimization | Ants | Graph (TSP) |
 | `nearest_untangle` | Nearest Neighbour + Local Search | Heuristic | Graph (TSP) |
+| `mmas` | MAX-MIN Ant System | Ants | Graph (TSP) |
 
-ACO's `local_search` parameter (0 or 1, default 0) polishes each ant's tour with 2-opt + Or-opt before it deposits ("ants + 2-opt polish"). `nearest_untangle` is the classic baseline as a steppable optimizer: the nearest-neighbour tour, then up to `moves_per_iteration` improving moves per iteration (default 1) until none is left. The polish and `nearest_untangle` need symmetric costs.
+ACO's `local_search` parameter (0 or 1, default 0) polishes each ant's tour with 2-opt + Or-opt before it deposits ("ants + 2-opt polish"); `mmas` has the same parameter. `nearest_untangle` is the classic baseline as a steppable optimizer: the nearest-neighbour tour, then up to `moves_per_iteration` improving moves per iteration (default 1) until none is left. The polish and `nearest_untangle` need symmetric costs.
 
 Genetic Algorithm and Artificial Bee Colony are next on the roadmap.
 

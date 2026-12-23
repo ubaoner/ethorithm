@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Add the `mmas` optimizer (`Family::Ants`): MAX-MIN Ant System. One tour lays pheromone per iteration, and every trail stays within limits published in the `trail_limits` channel. Its explain channels are ACO's plus `explain_deposit_source`. It takes the same `local_search` parameter as ACO.
+
 ## 0.4.1
 
 - ACO explain recording gains the `explain_raw_tours` channel: each ant's walk before `local_search` polishes it. `explain_choices` describes this walk; pairing it with `tour` was wrong with `local_search` 1.
