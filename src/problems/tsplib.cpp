@@ -294,7 +294,7 @@ class Reader {
     } else if (key == "EDGE_WEIGHT_FORMAT") {
       // Not judged yet: it means nothing in a map of coordinates, where files write FUNCTION or leave it out.
       once(key);
-      format_ = word;
+      format_ = plain ? word : std::string(value);
       format_line_ = line_;
     } else if (key == "CAPACITY" || key == "EDGE_DATA_FORMAT" || key == "FIXED_EDGES") {
       fail(key, line_, "unsupported, and the answer could be wrong without it");

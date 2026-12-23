@@ -272,6 +272,9 @@ TEST(Tsplib, UnsupportedNamesWhatItIs) {
   expect_unsupported("NAME: x\nTYPE: TSP with time windows\n", "TYPE (line 2)", "TSP with time windows");
   expect_unsupported(coordinates("EUC_2D squared", "3", TRIANGLE), "EDGE_WEIGHT_TYPE (line 4)", "EUC_2D squared");
   EXPECT_EQ(error_of(coordinates("EUC_2D (rounded)", "3", TRIANGLE)), "");
+  expect_unsupported(matrix("TSP", "UPPER_ROW by column", "3", "1 2 3\n"), "EDGE_WEIGHT_FORMAT (line 5)",
+                     "UPPER_ROW by column");
+  EXPECT_EQ(error_of(matrix("TSP", "UPPER_ROW (by hand)", "3", "1 2 3\n")), "");
   expect_unsupported(matrix("TSP", "UPPER_COL", "4", "1 2 3 4 5 6\n"), "EDGE_WEIGHT_FORMAT (line 5)", "UPPER_COL");
   // Leaving these out would give an answer to a different question.
   for (const char* section : {"FIXED_EDGES_SECTION", "FIXED_EDGES_SECTION:", "FIXED_EDGES_SECTION: 1 2",
