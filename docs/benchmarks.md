@@ -48,10 +48,11 @@ The times vary from run to run and from machine to machine. The tours are the sa
 ## How to read it
 
 - **Maps:** `tsp::random(n, s)` for s = 1 to 5. Each method runs once on each map, and the table shows the means over the five maps.
+- **Not shown:** maps where stops lie in groups. Uniform random maps have few stops close together, so 10 nearest stops are enough there. With larger groups, `neighbour_count` 10 can miss most moves between them; see [the guide](guide.md#baselines-bounds-and-exact-solvers).
 - **Methods:** `nearest neighbour` is the greedy tour from stop 0. `aco` and `mmas` use their default parameters. "+ polish" adds `local_search` 1 and `neighbour_count` 10.
 - **Equal for all ants:** 200 rounds, 20 ants and seed 42.
 - **Not equal:** the time. Polishing costs extra time in every round, so the polished rows had more time than the plain ones. The table does not show what the plain ants would reach in that time.
-- **Mean time** is the wall-clock time for setting up and running a method. Methods run one after the other on a single thread.
+- **Mean time** is the wall-clock time for setting up and running a method. Methods run one after the other on a single thread. The machine was not idle when these times were taken, and the program was not pinned to a core, so read them as approximate.
 - **Gap:** how much longer the tour is than the reference, the shortest tour that anything found: the methods in the table, 200 restarts of `heuristics::MultiStart`, or 2 seconds of `exact::BranchAndBound` started from the best of those. The search for the reference is not part of the times.
 - **Gap is above:** `optimum` means that branch-and-bound finished on all five maps, which proves the references. A slower machine may prove fewer. `best known` means that it ran out of time on some of them, so a shorter tour may exist and the true gap may be larger. A method can also set such a reference itself, so 0.00% there does not prove its tours optimal.
 
@@ -65,4 +66,4 @@ The program also takes a map in the TSPLIB format with its published best length
 ./build/bench/tour_quality --tsplib berlin52.tsp --optimum 7542
 ```
 
-The length you give is then the reference, and the program does not check that it is optimal. It only reports an error when a method finds a shorter tour. The map needs symmetric costs. This repository contains no TSPLIB files; [the guide](guide.md#tsplib-maps) says where to find them.
+The length you give is then the reference, and the program does not check that it is optimal. If a method finds a shorter tour, the program prints an error instead of the table. The map needs symmetric costs. This repository contains no TSPLIB files; [the guide](guide.md#tsplib-maps) says where to find them.

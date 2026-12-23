@@ -12,6 +12,7 @@
 #include <exception>
 #include <locale>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -129,6 +130,7 @@ void print_rows(std::size_t stops, const Totals& totals, std::size_t maps, const
 }
 
 int random_maps() {
+  warm_up();
   const auto start = Clock::now();
   std::printf("%d random maps per size, %zu rounds, seed %d, one thread.\n\n", static_cast<int>(MAPS_PER_SIZE), ROUNDS,
               static_cast<int>(SEED));
@@ -159,19 +161,23 @@ int random_maps() {
 
 int tsplib_map(const std::string& path, double optimum) {
   const auto map = ethorithm::tsplib::load(path);
+  if (!map.is_symmetric()) {
+    throw std::invalid_argument(path + ": the costs depend on the direction, and this benchmark needs symmetric ones");
+  }
+  warm_up();
   const std::vector<Result> results = run_all(map);
-  std::printf("One TSPLIB map, %zu rounds, seed %d, one thread. Reference: the optimum given by --optimum, %.10g.\n\n",
-              ROUNDS, static_cast<int>(SEED), optimum);
-  Totals totals;
-  totals.add(results, optimum);
-  print_head();
-  print_rows(map.size(), totals, 1, "given optimum");
   for (const Result& result : results) {
     if (result.length < optimum * (1.0 - 1e-9)) {
       std::fprintf(stderr, "tour_quality: --optimum is wrong: a tour of length %.10g was found\n", result.length);
       return 1;
     }
   }
+  std::printf("One TSPLIB map, %zu rounds, seed %d, one thread. Reference: the optimum given by --optimum, %.10g.\n\n",
+              ROUNDS, static_cast<int>(SEED), optimum);
+  Totals totals;
+  totals.add(results, optimum);
+  print_head();
+  print_rows(map.size(), totals, 1, "given optimum");
   return 0;
 }
 
@@ -204,7 +210,6 @@ int main(int argc, char** argv) {
   }
   if (path.empty() != (optimum == 0.0)) return usage();
   try {
-    warm_up();
     return path.empty() ? random_maps() : tsplib_map(path, optimum);
   } catch (const std::exception& e) {
     std::fprintf(stderr, "tour_quality: %s\n", e.what());
