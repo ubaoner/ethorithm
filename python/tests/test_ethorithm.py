@@ -802,8 +802,10 @@ def test_exit_while_a_daemon_thread_is_busy(work):
         return x[0]
 
     class Linger:
-        def __del__(self, sleep=time.sleep, write=os.write):
-            sleep(0.3)
+        def __del__(self, clock=time.monotonic, stat=os.stat, write=os.write):
+            end = clock() + 0.3
+            while clock() < end:
+                stat(".")  # lets go of the lock for a moment; time.sleep fails this late on Windows
             write(1, b"lingered\\n")
 
     sys.linger = Linger()
