@@ -5,11 +5,14 @@ Copies the sources to a temporary folder, breaks one line at a time, and runs th
 Prints which alterations the tests caught, and exits with 1 if any survived. See CONTRIBUTING.md.
 
     python3 tools/mutation_check.py [--jobs N] [--only NAME ...]
+
+Needs Python 3.6 or newer.
 """
 import argparse
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -101,7 +104,10 @@ def build_and_test(build, jobs, log):
         return []
     text = Path(log).read_text(encoding="utf-8", errors="replace")
     failed = re.findall(r"^\s*\d+ - (\S+) \((?!Skipped|Disabled)", text, re.MULTILINE)
-    return failed or ["(ctest failed)"]
+    if not failed:
+        # Not evidence that the tests noticed anything: ctest itself went wrong.
+        sys.exit(f"mutation_check: ctest exited with {code} without naming a failed test\n" + tail(log))
+    return failed
 
 
 def main():
@@ -118,6 +124,8 @@ def main():
             sys.exit(f"mutation_check: no alteration named {', '.join(sorted(unknown))}")
         alterations = tuple(a for a in ALTERATIONS if a[0] in args.only)
     check_alterations(ALTERATIONS)
+    # SIGTERM would end the script at once; as an exception it lets the temporary folder be removed.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
 
     with tempfile.TemporaryDirectory(prefix="mutation_check.") as scratch:
         copy, build, log = Path(scratch, "source"), Path(scratch, "build"), Path(scratch, "log")
