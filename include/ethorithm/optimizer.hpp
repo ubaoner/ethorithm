@@ -99,6 +99,13 @@ class Optimizer : public OptimizerBase {
   }
 
  protected:
+  Optimizer() = default;
+  // Protected, so that assigning through a base reference cannot copy only the base's part of an optimizer.
+  Optimizer(const Optimizer&) = default;
+  Optimizer(Optimizer&&) = default;
+  Optimizer& operator=(const Optimizer&) = default;
+  Optimizer& operator=(Optimizer&&) = default;
+
   virtual void do_initialize(const ResolvedParams& params) = 0;
 
  private:

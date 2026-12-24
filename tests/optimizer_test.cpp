@@ -5,8 +5,15 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <vector>
 
+#include "ethorithm/algorithms/abc.hpp"
+#include "ethorithm/algorithms/aco.hpp"
+#include "ethorithm/algorithms/ga.hpp"
+#include "ethorithm/algorithms/mmas.hpp"
+#include "ethorithm/algorithms/nearest_untangle.hpp"
+#include "ethorithm/algorithms/pso.hpp"
 #include "ethorithm/observer.hpp"
 #include "ethorithm/optimizer.hpp"
 #include "ethorithm/params.hpp"
@@ -39,6 +46,28 @@ class RecordingObserver : public Observer {
   std::vector<std::size_t> end_iterations;
   std::size_t iteration_ends = 0;
 };
+
+// Copying or moving through a base reference would leave the rest of the object as it was, so it must not compile.
+template <class Base, class Derived>
+constexpr bool cannot_be_sliced() {
+  return !std::is_copy_assignable_v<Base> && !std::is_move_assignable_v<Base> &&
+         !std::is_assignable_v<Base&, const Derived&> && !std::is_assignable_v<Base&, Derived&&>;
+}
+static_assert(cannot_be_sliced<OptimizerBase, Aco>());
+static_assert(cannot_be_sliced<ContinuousOptimizer, Pso>());
+static_assert(cannot_be_sliced<GraphOptimizer, Aco>());
+
+template <class T>
+constexpr bool copies_and_moves() {
+  return std::is_copy_constructible_v<T> && std::is_copy_assignable_v<T> && std::is_move_constructible_v<T> &&
+         std::is_move_assignable_v<T>;
+}
+static_assert(copies_and_moves<Abc>());
+static_assert(copies_and_moves<Aco>());
+static_assert(copies_and_moves<Ga>());
+static_assert(copies_and_moves<Mmas>());
+static_assert(copies_and_moves<NearestUntangle>());
+static_assert(copies_and_moves<Pso>());
 
 }  // namespace
 
