@@ -23,6 +23,14 @@ mkdir -p build-fuzz/corpus
 ./build-fuzz/fuzz/tsplib_fuzz -dict=fuzz/tsplib.dict -max_total_time=60 build-fuzz/corpus
 ```
 
+### Do the tests notice broken code?
+
+```bash
+python3 tools/mutation_check.py
+```
+
+It copies the sources to a temporary folder, breaks one line of an algorithm at a time and runs the C++ tests on each altered copy, in a few minutes. It exits with 1 if the tests miss an alteration: add a test that catches it. When you change one of the lines it alters, update its list; it stops at once if a line is not there exactly once.
+
 ### Python package
 
 The tests of the [Python package](python/README.md) run against the installed package, so install it again after every change. From the repository root:

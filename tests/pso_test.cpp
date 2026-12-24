@@ -220,3 +220,29 @@ TEST(Pso, FindsAFiniteRegionAwayFromTheOrigin) {
   // rounding does. Before the fix, 7 of the 30 seeds missed it.
   EXPECT_LE(missed, 2u);
 }
+
+// The speed limit holds after every step, not only at the start, and in both directions.
+TEST(Pso, VelocityStaysWithinLimitBothWays) {
+  const double vfrac = 0.01;
+  const auto problem = benchmarks::rastrigin();
+  Params p;
+  p.set("max_velocity_fraction", vfrac);
+  Pso pso;
+  pso.initialize(problem, p, 1);
+  bool fastest_down = false;
+  bool fastest_up = false;
+  for (int s = 0; s < 20; ++s) {
+    pso.step();
+    const Population pop = pso.population();
+    const auto& velocity = pop.channel("velocity")->data;
+    for (std::size_t k = 0; k < velocity.size(); ++k) {
+      const std::size_t d = k % pop.dimensions;
+      const double limit = vfrac * (problem.upper()[d] - problem.lower()[d]);
+      EXPECT_GE(velocity[k], -limit);
+      EXPECT_LE(velocity[k], limit);
+      fastest_down = fastest_down || velocity[k] == -limit;
+      fastest_up = fastest_up || velocity[k] == limit;
+    }
+  }
+  EXPECT_TRUE(fastest_down && fastest_up) << "the run never reached the limit, so it checked nothing";
+}
