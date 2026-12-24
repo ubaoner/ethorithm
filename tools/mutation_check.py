@@ -34,6 +34,8 @@ ALTERATIONS = (
      "if (lengths_[a] < best_.fitness) {", "if (lengths_[a] > best_.fitness) {"),
     ("ants prefer long legs", WALK,
      "std::pow(1.0 / std::max(cost, MIN_COST), beta)", "std::pow(std::max(cost, MIN_COST), beta)"),
+    ("ants lose the minimum-cost guard", WALK,
+     "std::max(cost, MIN_COST)", "cost"),
     ("aco pheromone never evaporates", ACO,
      "std::max((1.0 - evaporation_) * t, MIN_PHEROMONE)", "std::max(t, MIN_PHEROMONE)"),
     ("aco lays no trail on the closing leg", ACO,

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A test covers the ants on a map with two stops in the same place, where the leg between them costs nothing. No test noticed when the guard for it was removed.
 - The tests read damaged TSPLIB files, made from a fixed seed. `ETHORITHM_BUILD_FUZZ` (default off, Clang only) builds a libFuzzer target for the reader.
 - `tools/mutation_check.py` breaks the algorithms one line at a time and checks that the tests notice. A new test covers `pso`'s speed limit, which no test checked after the start.
 - `docs/benchmarks.md` shows the run times with the faster ants. The tour lengths are as before.
