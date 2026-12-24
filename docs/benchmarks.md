@@ -14,7 +14,7 @@ The option is off by default. Use a Release build: the times mean nothing withou
 
 ## Results
 
-Measured on 2026-12-24 with version 0.7.0 plus the faster ants (see the changelog) on an Intel Core i9-14900K, built with GCC 13.3.0. This is the program's output:
+Measured on 2026-12-24 with version 0.8.0 (see the changelog) on an Intel Core i9-14900K, built with GCC 13.3.0. This is the program's output:
 
 5 random maps per size, 200 rounds, seed 42, one thread.
 
