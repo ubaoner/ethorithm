@@ -101,17 +101,11 @@ Configure your project with `-DCMAKE_PREFIX_PATH="$HOME/.local"` (or whichever p
 
 The Python package needs Python 3.10 or newer, and brings NumPy along.
 
-<!-- PUBLISH: replace the next sentence and the commands with `pip install ethorithm` once it is on PyPI. -->
-There is no release on PyPI yet. Install it from a copy of the repository, with a C++17 compiler (GCC 13 or Clang 17, or newer):
-
 ```bash
-git clone https://github.com/ubaoner/ethorithm.git
-python3 -m venv venv
-source venv/bin/activate
-pip install ./ethorithm/python
+pip install ethorithm
 ```
 
-Debian and Ubuntu need `sudo apt install python3-venv` first. On Windows, the third line is `venv\Scripts\activate`.
+There are ready-made wheels for Linux, macOS and Windows; [python/README.md](python/README.md) lists them. Elsewhere, `pip` compiles the source package and needs a C++17 compiler.
 
 ```python
 import ethorithm
