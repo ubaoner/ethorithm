@@ -14,34 +14,34 @@ The option is off by default. Use a Release build: the times mean nothing withou
 
 ## Results
 
-Measured on 2026-12-23 with version 0.5.0 on an Intel Core i9-14900K, built with GCC 13.3.0. This is the program's output:
+Measured on 2026-12-24 with version 0.7.0 plus the faster ants (see the changelog) on an Intel Core i9-14900K, built with GCC 13.3.0. This is the program's output:
 
 5 random maps per size, 200 rounds, seed 42, one thread.
 
 | Stops | Method | Mean gap | Gap is above | Mean time |
 |------:|--------|---------:|--------------|----------:|
 | 20 | nearest neighbour | 16.95% | optimum | 0.002 ms |
-| 20 | `aco` | 0.26% | optimum | 15 ms |
-| 20 | `aco` + polish | 0.00% | optimum | 40 ms |
-| 20 | `mmas` | 0.14% | optimum | 15 ms |
-| 20 | `mmas` + polish | 0.00% | optimum | 50 ms |
+| 20 | `aco` | 0.26% | optimum | 4 ms |
+| 20 | `aco` + polish | 0.00% | optimum | 30 ms |
+| 20 | `mmas` | 0.14% | optimum | 3 ms |
+| 20 | `mmas` + polish | 0.00% | optimum | 42 ms |
 | 50 | nearest neighbour | 28.82% | optimum | 0.007 ms |
-| 50 | `aco` | 3.13% | optimum | 90 ms |
-| 50 | `aco` + polish | 0.00% | optimum | 252 ms |
-| 50 | `mmas` | 1.34% | optimum | 89 ms |
-| 50 | `mmas` + polish | 0.00% | optimum | 205 ms |
-| 100 | nearest neighbour | 27.16% | best known (3 of 5 proven) | 0.023 ms |
-| 100 | `aco` | 5.74% | best known (3 of 5 proven) | 343 ms |
-| 100 | `aco` + polish | 0.00% | best known (3 of 5 proven) | 754 ms |
-| 100 | `mmas` | 1.54% | best known (3 of 5 proven) | 346 ms |
-| 100 | `mmas` + polish | 0.00% | best known (3 of 5 proven) | 650 ms |
-| 150 | nearest neighbour | 26.47% | best known (1 of 5 proven) | 0.046 ms |
-| 150 | `aco` | 10.01% | best known (1 of 5 proven) | 753 ms |
-| 150 | `aco` + polish | 0.01% | best known (1 of 5 proven) | 1401 ms |
-| 150 | `mmas` | 3.24% | best known (1 of 5 proven) | 747 ms |
-| 150 | `mmas` + polish | 0.00% | best known (1 of 5 proven) | 1237 ms |
+| 50 | `aco` | 3.13% | optimum | 25 ms |
+| 50 | `aco` + polish | 0.00% | optimum | 189 ms |
+| 50 | `mmas` | 1.34% | optimum | 23 ms |
+| 50 | `mmas` + polish | 0.00% | optimum | 144 ms |
+| 100 | nearest neighbour | 27.16% | best known (3 of 5 proven) | 0.021 ms |
+| 100 | `aco` | 5.74% | best known (3 of 5 proven) | 77 ms |
+| 100 | `aco` + polish | 0.00% | best known (3 of 5 proven) | 483 ms |
+| 100 | `mmas` | 1.54% | best known (3 of 5 proven) | 76 ms |
+| 100 | `mmas` + polish | 0.00% | best known (3 of 5 proven) | 380 ms |
+| 150 | nearest neighbour | 26.47% | best known (1 of 5 proven) | 0.044 ms |
+| 150 | `aco` | 10.01% | best known (1 of 5 proven) | 150 ms |
+| 150 | `aco` + polish | 0.01% | best known (1 of 5 proven) | 811 ms |
+| 150 | `mmas` | 3.24% | best known (1 of 5 proven) | 149 ms |
+| 150 | `mmas` + polish | 0.00% | best known (1 of 5 proven) | 636 ms |
 
-References proven optimal: 14 of 20. Whole run: 50 s.
+References proven optimal: 14 of 20. Whole run: 31 s.
 
 The times vary from run to run and from machine to machine. The tours are the same on every run of the same build, but a gap above "best known" can still change, because branch-and-bound stops by the clock.
 
