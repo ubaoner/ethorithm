@@ -14,7 +14,7 @@ namespace ethorithm {
 // 2-opt reversal when one exists, else an Or-opt move), until none is left. Its final tour equals
 // heuristics::local_search(p, heuristics::nearest_neighbour(p, start)). One walker; no randomness.
 // Needs symmetric costs (std::invalid_argument at initialize otherwise).
-class NearestUntangle : public GraphOptimizer {
+class NearestUntangle final : public GraphOptimizer {
  public:
   std::string_view id() const override { return "nearest_untangle"; }
   std::string_view name() const override { return "Nearest Neighbour + Local Search"; }

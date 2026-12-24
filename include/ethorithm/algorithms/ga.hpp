@@ -33,7 +33,7 @@ namespace ethorithm {
 // until then. So an observer in `evaluate` or `replacement` can rebuild each child from its parents' bits. The new
 // roles, and with them which agents are the step's elites, appear only once `replacement` has run. best() counts
 // the children as soon as `evaluate` has run.
-class Ga : public ContinuousOptimizer {
+class Ga final : public ContinuousOptimizer {
  public:
   std::string_view id() const override { return "ga"; }
   std::string_view name() const override { return "Genetic Algorithm"; }

@@ -53,7 +53,7 @@ build/venv/bin/pytest python/tests
 
 `nearest_untangle` is the shortest one to copy.
 
-1. **Class:** declare it in `include/ethorithm/algorithms/<id>.hpp`, derived from `ContinuousOptimizer` or `GraphOptimizer`, and include that header in `include/ethorithm/ethorithm.hpp`.
+1. **Class:** declare it in `include/ethorithm/algorithms/<id>.hpp`, derived from `ContinuousOptimizer` or `GraphOptimizer`, and include that header in `include/ethorithm/ethorithm.hpp`. The built-in optimizers are `final`, so mark yours `final` too.
 2. **Own file:** implement it in `src/algorithms/<id>.cpp` and add the file to `CMakeLists.txt`.
 3. **Schema:** `schema()` lists every parameter with its type, range, default and a description. Every parameter at its minimum must still run.
 4. **Phases:** `phases()` names the phases in execution order. In `do_step`, call `announce("<name>")` with a string literal once per phase, in that order, and keep those calls in the algorithm's own file.

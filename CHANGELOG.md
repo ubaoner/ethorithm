@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The built-in optimizers, `Aco`, `Mmas`, `Pso`, `Ga`, `Abc` and `NearestUntangle`, are `final`: a class that derives from one of them no longer compiles. To write your own optimizer, derive from `ContinuousOptimizer` or `GraphOptimizer`.
 - Copying or moving an optimizer through its base class, `Optimizer<Problem>`, no longer compiles, and nor does it through `detail::AntColony`, the base of `aco` and `mmas`. `r = other;` with such a reference copied only the base's part and left the rest of the object stale. Copying and moving `aco`, `mmas`, `pso` and the other concrete classes works as before.
 - A test covers the ants on a map with two stops in the same place, where the leg between them costs nothing. No test noticed when the guard for it was removed.
 - The tests read damaged TSPLIB files, made from a fixed seed. `ETHORITHM_BUILD_FUZZ` (default off, LLVM Clang only) builds a libFuzzer target for the reader.

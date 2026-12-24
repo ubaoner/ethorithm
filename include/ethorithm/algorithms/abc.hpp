@@ -44,7 +44,7 @@ namespace ethorithm {
 // the end of the last step, at `onlooker` the employed bees' moves as well, and at `scout` also those of the
 // onlookers, which until then show their last step's move. The scout appears only once `scout` has run. An onlooker
 // that worked on the abandoned source still names it in "source_index", although that source is elsewhere by then.
-class Abc : public ContinuousOptimizer {
+class Abc final : public ContinuousOptimizer {
  public:
   std::string_view id() const override { return "abc"; }
   std::string_view name() const override { return "Artificial Bee Colony"; }

@@ -73,6 +73,14 @@ static_assert(copies_and_moves<Pso>());
 static_assert(std::is_nothrow_move_constructible_v<Aco> && std::is_nothrow_move_assignable_v<Aco>);
 static_assert(std::is_nothrow_move_constructible_v<Mmas> && std::is_nothrow_move_assignable_v<Mmas>);
 
+// The built-in optimizers' internals are implementation details: derive from the problem-kind bases instead.
+static_assert(std::is_final_v<Abc>);
+static_assert(std::is_final_v<Aco>);
+static_assert(std::is_final_v<Ga>);
+static_assert(std::is_final_v<Mmas>);
+static_assert(std::is_final_v<NearestUntangle>);
+static_assert(std::is_final_v<Pso>);
+
 }  // namespace
 
 TEST(Optimizer, StepBeforeInitializeThrows) {

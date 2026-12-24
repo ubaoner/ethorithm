@@ -18,7 +18,7 @@ namespace ethorithm {
 // Explain channels are Aco's, with "explain_deposit" 0 for every ant that does not lay trail (all of them when
 // the best tour so far does), plus the global "explain_deposit_source": 0 for the round's best, 1 for the best
 // so far. local_search and neighbour_count work as in Aco; the polish needs symmetric costs.
-class Mmas : public detail::AntColony {
+class Mmas final : public detail::AntColony {
  public:
   std::string_view id() const override { return "mmas"; }
   std::string_view name() const override { return "MAX-MIN Ant System"; }
