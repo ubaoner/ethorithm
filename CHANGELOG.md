@@ -4,10 +4,12 @@
 
 - Copying or moving an optimizer through its base class, `Optimizer<Problem>`, no longer compiles, and nor does it through `detail::AntColony`, the base of `aco` and `mmas`. `r = other;` with such a reference copied only the base's part and left the rest of the object stale. Copying and moving `aco`, `mmas`, `pso` and the other concrete classes works as before.
 - A test covers the ants on a map with two stops in the same place, where the leg between them costs nothing. No test noticed when the guard for it was removed.
-- The tests read damaged TSPLIB files, made from a fixed seed. `ETHORITHM_BUILD_FUZZ` (default off, Clang only) builds a libFuzzer target for the reader.
+- The tests read damaged TSPLIB files, made from a fixed seed. `ETHORITHM_BUILD_FUZZ` (default off, LLVM Clang only) builds a libFuzzer target for the reader.
 - `tools/mutation_check.py` breaks the algorithms one line at a time and checks that the tests notice. A new test covers `pso`'s speed limit, which no test checked after the start.
 - `docs/benchmarks.md` shows the run times with the faster ants. The tour lengths are as before.
 - `aco` and `mmas` run faster, most of all without `local_search` and with the default `alpha` of 1: how strongly distance attracts the ants is computed once per `initialize`, not again at every step. Results are unchanged, to the last bit.
+- `aco` and `mmas` each hold one more n × n table of doubles for this, about 200 MB at the 5,000-stop limit.
+- `aco` and `mmas` now derive from `detail::AntColony`, in `ethorithm/detail/ant_colony.hpp`. That header is installed, but the class is internal and not part of the public API.
 
 ## 0.7.0
 

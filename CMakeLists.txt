@@ -5,7 +5,7 @@ option(ETHORITHM_BUILD_TESTS "Build ethorithm unit tests" ${PROJECT_IS_TOP_LEVEL
 option(ETHORITHM_BUILD_EXAMPLES "Build ethorithm examples" ${PROJECT_IS_TOP_LEVEL})
 option(ETHORITHM_BUILD_BENCH "Build the ethorithm tour quality benchmark" OFF)
 option(ETHORITHM_WERROR "Treat compiler warnings as errors" OFF)
-option(ETHORITHM_BUILD_FUZZ "Build the libFuzzer targets in fuzz/ (Clang only)" OFF)
+option(ETHORITHM_BUILD_FUZZ "Build the libFuzzer targets in fuzz/ (LLVM Clang only)" OFF)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -74,8 +74,8 @@ endif()
 
 # Before the targets that link the library, which must all get the same instrumentation.
 if(ETHORITHM_BUILD_FUZZ)
-  if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-    message(FATAL_ERROR "ETHORITHM_BUILD_FUZZ needs Clang, for libFuzzer")
+  if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+    message(FATAL_ERROR "ETHORITHM_BUILD_FUZZ needs LLVM Clang, for libFuzzer")
   endif()
   target_compile_options(ethorithm PUBLIC -fsanitize=fuzzer-no-link,address,undefined -fno-sanitize-recover=undefined)
   target_link_options(ethorithm PUBLIC -fsanitize=address,undefined)

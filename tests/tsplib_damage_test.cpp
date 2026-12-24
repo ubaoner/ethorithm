@@ -140,7 +140,7 @@ TEST(TsplibDamage, CutShortAtEveryByte) {
   for (const std::string& seed : seed_files()) {
     for (std::size_t length = 0; length < seed.size(); ++length) inputs.push_back(seed.substr(0, length));
   }
-  read_all(inputs);
+  EXPECT_GT(read_all(inputs), 0);
 }
 
 TEST(TsplibDamage, LinesMissingRepeatedOrMoved) {
@@ -161,7 +161,7 @@ TEST(TsplibDamage, LinesMissingRepeatedOrMoved) {
       }
     }
   }
-  read_all(inputs);
+  EXPECT_GT(read_all(inputs), 0);
 }
 
 // Every word of every seed, replaced in turn by values meant to do harm.
@@ -182,7 +182,7 @@ TEST(TsplibDamage, HostileWords) {
       for (const std::string& word : words) inputs.push_back(seed.substr(0, begin) + word + seed.substr(end));
     }
   }
-  read_all(inputs);
+  EXPECT_GT(read_all(inputs), 0);
 }
 
 // A claimed size that the file does not back up, and lines far longer than any real file has.
