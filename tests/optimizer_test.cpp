@@ -56,6 +56,8 @@ constexpr bool cannot_be_sliced() {
 static_assert(cannot_be_sliced<OptimizerBase, Aco>());
 static_assert(cannot_be_sliced<ContinuousOptimizer, Pso>());
 static_assert(cannot_be_sliced<GraphOptimizer, Aco>());
+static_assert(cannot_be_sliced<detail::AntColony, Aco>());
+static_assert(cannot_be_sliced<detail::AntColony, Mmas>());
 
 template <class T>
 constexpr bool copies_and_moves() {
@@ -68,6 +70,8 @@ static_assert(copies_and_moves<Ga>());
 static_assert(copies_and_moves<Mmas>());
 static_assert(copies_and_moves<NearestUntangle>());
 static_assert(copies_and_moves<Pso>());
+static_assert(std::is_nothrow_move_constructible_v<Aco> && std::is_nothrow_move_assignable_v<Aco>);
+static_assert(std::is_nothrow_move_constructible_v<Mmas> && std::is_nothrow_move_assignable_v<Mmas>);
 
 }  // namespace
 

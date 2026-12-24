@@ -17,6 +17,13 @@ namespace detail {
 // and change, and which ants lay them, is up to the derived class.
 class AntColony : public GraphOptimizer {
  protected:
+  AntColony() = default;
+  // Protected for the same reason as Optimizer's: this is a base of Aco and Mmas.
+  AntColony(const AntColony&) = default;
+  AntColony(AntColony&&) = default;
+  AntColony& operator=(const AntColony&) = default;
+  AntColony& operator=(AntColony&&) = default;
+
   // Reads ant_count, alpha, beta, local_search and neighbour_count, and resets everything below except
   // pheromone_, which the derived class must fill. Throws std::invalid_argument for local_search 1 with
   // asymmetric costs.
