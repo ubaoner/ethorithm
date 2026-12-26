@@ -14,34 +14,34 @@ The option is off by default. Use a Release build: the times mean nothing withou
 
 ## Results
 
-Measured on 2026-12-26 with version 0.9.0 (see the changelog) on an Intel Core i9-14900K, built with GCC 13.3.0. The machine was busy with other work, so the times are higher than on an idle one. This is the program's output:
+Measured on 2026-12-24 with version 0.8.0 (see the changelog) on an Intel Core i9-14900K, built with GCC 13.3.0. The ant code has not changed since. This is the program's output:
 
 5 random maps per size, 200 rounds, seed 42, one thread.
 
 | Stops | Method | Mean gap | Gap is above | Mean time |
 |------:|--------|---------:|--------------|----------:|
-| 20 | nearest neighbour | 16.95% | optimum | 0.004 ms |
-| 20 | `aco` | 0.26% | optimum | 10 ms |
-| 20 | `aco` + polish | 0.00% | optimum | 47 ms |
-| 20 | `mmas` | 0.14% | optimum | 5 ms |
-| 20 | `mmas` + polish | 0.00% | optimum | 58 ms |
-| 50 | nearest neighbour | 28.82% | optimum | 0.009 ms |
-| 50 | `aco` | 3.13% | optimum | 32 ms |
-| 50 | `aco` + polish | 0.00% | optimum | 218 ms |
-| 50 | `mmas` | 1.34% | optimum | 27 ms |
-| 50 | `mmas` + polish | 0.00% | optimum | 166 ms |
-| 100 | nearest neighbour | 27.16% | best known (3 of 5 proven) | 0.027 ms |
-| 100 | `aco` | 5.74% | best known (3 of 5 proven) | 91 ms |
-| 100 | `aco` + polish | 0.00% | best known (3 of 5 proven) | 548 ms |
-| 100 | `mmas` | 1.54% | best known (3 of 5 proven) | 88 ms |
-| 100 | `mmas` + polish | 0.00% | best known (3 of 5 proven) | 467 ms |
-| 150 | nearest neighbour | 26.47% | best known (1 of 5 proven) | 0.069 ms |
-| 150 | `aco` | 10.01% | best known (1 of 5 proven) | 495 ms |
-| 150 | `aco` + polish | 0.01% | best known (1 of 5 proven) | 2400 ms |
-| 150 | `mmas` | 3.24% | best known (1 of 5 proven) | 361 ms |
-| 150 | `mmas` + polish | 0.00% | best known (1 of 5 proven) | 1285 ms |
+| 20 | nearest neighbour | 16.95% | optimum | 0.002 ms |
+| 20 | `aco` | 0.26% | optimum | 4 ms |
+| 20 | `aco` + polish | 0.00% | optimum | 30 ms |
+| 20 | `mmas` | 0.14% | optimum | 3 ms |
+| 20 | `mmas` + polish | 0.00% | optimum | 42 ms |
+| 50 | nearest neighbour | 28.82% | optimum | 0.007 ms |
+| 50 | `aco` | 3.13% | optimum | 25 ms |
+| 50 | `aco` + polish | 0.00% | optimum | 189 ms |
+| 50 | `mmas` | 1.34% | optimum | 23 ms |
+| 50 | `mmas` + polish | 0.00% | optimum | 144 ms |
+| 100 | nearest neighbour | 27.16% | best known (3 of 5 proven) | 0.021 ms |
+| 100 | `aco` | 5.74% | best known (3 of 5 proven) | 77 ms |
+| 100 | `aco` + polish | 0.00% | best known (3 of 5 proven) | 483 ms |
+| 100 | `mmas` | 1.54% | best known (3 of 5 proven) | 76 ms |
+| 100 | `mmas` + polish | 0.00% | best known (3 of 5 proven) | 380 ms |
+| 150 | nearest neighbour | 26.47% | best known (1 of 5 proven) | 0.044 ms |
+| 150 | `aco` | 10.01% | best known (1 of 5 proven) | 150 ms |
+| 150 | `aco` + polish | 0.01% | best known (1 of 5 proven) | 811 ms |
+| 150 | `mmas` | 3.24% | best known (1 of 5 proven) | 149 ms |
+| 150 | `mmas` + polish | 0.00% | best known (1 of 5 proven) | 636 ms |
 
-References proven optimal: 14 of 20. Whole run: 49 s.
+References proven optimal: 14 of 20. Whole run: 31 s.
 
 The times vary from run to run and from machine to machine. The tours are the same on every run of the same build, but a gap above "best known" can still change, because branch-and-bound stops by the clock.
 
@@ -93,7 +93,7 @@ Measured on 2026-12-26 with version 0.9.0 on the same machine and compiler. This
 
 Whole run: 2.0 s.
 
-The counts are the same on every run of the same build.
+The counts are the same on every run of the same build. The run time at the end was not measured on a quiet machine.
 
 - **Vans:** for s = 1 to 5, each parcel weighs 1 to 30 and is worth 1 to 50, drawn from `Rng(s)`.
 - **Limit:** that share of the weight of all parcels, rounded down.

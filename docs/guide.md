@@ -175,7 +175,7 @@ Lower is better, so to maximise something, return its negative. A NaN score coun
 | `Overweight::Worthless` (default; `"worthless"` in Python) | 1, however heavy; an empty van costs 0 |
 | `Overweight::PenaltyPerUnit` (`"penalty"`) | `penalty` * (weight - limit) - value |
 
-Under `worthless`, all overweight loads look alike. With a tight limit, most loads are overweight and the search has little to learn from. Use the penalty rule there: a load that is closer to fitting costs less. From [the benchmark](benchmarks.md#yesno-problems), with the limit at 5% of the total weight, out of 100 runs each:
+Under `worthless`, all overweight loads look alike. With a tight limit, most loads are overweight and the search has little to learn from. Use the penalty rule there: a load that is closer to fitting costs less. From [the benchmark](benchmarks.md#yesno-problems), with 200 generations, a `mutation_rate` of 1 / number of parcels and the limit at 5% of the total weight, out of 100 runs each:
 
 | Parcels | Rule | Reached the best | Found a legal load |
 |---:|---|---:|---:|
