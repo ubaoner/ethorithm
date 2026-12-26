@@ -7,6 +7,10 @@ namespace ethorithm {
 void OptimizerBase::step() {
   if (!initialized_) throw std::logic_error("optimizer: step() called before initialize()");
   do_step();
+  end_iteration();
+}
+
+void OptimizerBase::end_iteration() {
   ++iteration_;
   if (observer_) observer_->on_iteration_end(*this);
 }

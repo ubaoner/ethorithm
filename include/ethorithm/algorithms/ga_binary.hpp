@@ -1,6 +1,7 @@
 #ifndef ETHORITHM_ALGORITHMS_GA_BINARY_HPP
 #define ETHORITHM_ALGORITHMS_GA_BINARY_HPP
 
+#include <cstddef>
 #include <cstdint>
 #include <string_view>
 #include <vector>
@@ -9,6 +10,13 @@
 #include "ethorithm/optimizer.hpp"
 
 namespace ethorithm {
+
+// A child whose parents and cut someone chose; see GaBinary::child_of for what they mean.
+struct HandMadeChild {
+  std::size_t parent_a = 0;
+  std::size_t parent_b = 0;
+  std::size_t cut = 0;
+};
 
 // Genetic algorithm for yes/no problems: one gene per choice. Each step the `elitism` best survive as they are, and
 // every other agent is replaced by one child of two tournament winners: single-point crossover, then bit flips. A
@@ -28,6 +36,31 @@ class GaBinary final : public BinaryOptimizer {
   Population population() const override;
   Solution best() const override;
 
+  // Breeds the next generation from parents you choose, in place of step(). `picks` are rows of population(), at least
+  // two different ones; repeats are ignored. The new generation holds, in this order:
+  //   - with keep_picks, the picks, unchanged and in the given order. They have the role "elite", and "parents" names
+  //     the row each came from, twice. They must leave at least one place free.
+  //   - `children`, made as child_of() makes them and not mutated. Their parents can be any individuals. With the kept
+  //     picks, there must not be more of them than places.
+  //   - in all other places, children of two different picks drawn at random, cut at a random point and then mutated at
+  //     mutation_rate. With a single choice there is no place to cut, and a child starts as a copy of its first parent.
+  // crossover_rate, tournament_size and elitism do not apply. Phases, channels, best(), evaluations() and iteration()
+  // go on as in step(), and a later step() starts from the new population.
+  //
+  // Throws std::logic_error before initialize, and std::invalid_argument, starting with the argument's name, for a bad
+  // argument. Whatever it throws, also from the score or from an observer's on_phase, the population with its channels,
+  // best(), iteration() and the random state are as they were before the call.
+  void breed_from(const std::vector<std::size_t>& picks, bool keep_picks = false,
+                  const std::vector<HandMadeChild>& children = {});
+
+  // The child of two rows of population(), without mutation. `cut` is what "crossover_point" shows: the index of the
+  // first choice taken from parent_b. All before it come from parent_a; 0 means no crossover, a copy of parent_a. The
+  // parents may be the same row. Changes nothing, not even the random state.
+  //
+  // Throws std::logic_error before initialize, and std::invalid_argument, starting with the argument's name, for a row
+  // outside the population or a cut that is not below the number of choices.
+  BinaryProblem::Choices child_of(std::size_t parent_a, std::size_t parent_b, std::size_t cut) const;
+
  protected:
   void do_initialize(const ResolvedParams& params) override;
   void do_step() override;
@@ -36,6 +69,7 @@ class GaBinary final : public BinaryOptimizer {
   void require_initialized() const;
   // Scores one chromosome and updates best_. Returns the fitness, never NaN.
   double evaluate(const std::uint8_t* chromosome, BinaryProblem::Choices& x);
+  void evaluate_and_replace();  // the last two phases
 
   detail::BitBreeding breeding_;  // the chromosomes, their fitness and family tree
   Solution best_;

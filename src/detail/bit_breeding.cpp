@@ -50,7 +50,28 @@ void BitBreeding::select(Rng& rng) {
     parents_[i * 2] = elite ? i : tournament(rng);
     parents_[i * 2 + 1] = elite ? i : tournament(rng);
   }
-  // The last step's cuts and flips do not belong to these parents.
+  forget_last_step();
+}
+
+void BitBreeding::select_from(const std::vector<std::size_t>& picks, std::size_t kept,
+                              const std::vector<std::size_t>& parents, Rng& rng) {
+  next_roles_.assign(count_, OFFSPRING);
+  for (std::size_t i = 0; i < kept; ++i) {
+    next_roles_[i] = ELITE;
+    parents_[i * 2] = parents_[i * 2 + 1] = picks[i];
+  }
+  std::copy(parents.begin(), parents.end(), parents_.begin() + static_cast<std::ptrdiff_t>(kept * 2));
+  for (std::size_t i = kept + parents.size() / 2; i < count_; ++i) {
+    const std::size_t one = rng.uniform_index(picks.size());
+    std::size_t other = rng.uniform_index(picks.size() - 1);
+    if (other >= one) ++other;  // skips `one`, so the two differ and every other pick is equally likely
+    parents_[i * 2] = picks[one];
+    parents_[i * 2 + 1] = picks[other];
+  }
+  forget_last_step();
+}
+
+void BitBreeding::forget_last_step() {
   std::fill(cuts_.begin(), cuts_.end(), std::size_t{0});
   std::fill(mutated_.begin(), mutated_.end(), std::uint8_t{0});
 }
@@ -59,19 +80,36 @@ void BitBreeding::cross(Rng& rng) {
   for (std::size_t i = 0; i < count_; ++i) {
     // A single bit has no place to cut.
     if (bits_ > 1 && next_roles_[i] == OFFSPRING && rng.uniform() < crossover_rate_) {
-      cuts_[i] = 1 + rng.uniform_index(bits_ - 1);
+      cuts_[i] = random_cut(rng);
     }
-    const std::size_t cut = cuts_[i] > 0 ? cuts_[i] : bits_;
-    const std::uint8_t* first = chromosome(parents_[i * 2]);
-    const std::uint8_t* second = chromosome(parents_[i * 2 + 1]);
-    std::uint8_t* child = &children_[i * bits_];
-    std::copy(first, first + cut, child);
-    std::copy(second + cut, second + bits_, child + cut);
+  }
+  build_children();
+}
+
+void BitBreeding::cross_from(std::size_t kept, const std::vector<std::size_t>& cuts, Rng& rng) {
+  std::copy(cuts.begin(), cuts.end(), cuts_.begin() + static_cast<std::ptrdiff_t>(kept));
+  if (bits_ > 1) {
+    for (std::size_t i = kept + cuts.size(); i < count_; ++i) cuts_[i] = random_cut(rng);
+  }
+  build_children();
+}
+
+void BitBreeding::build_children() {
+  for (std::size_t i = 0; i < count_; ++i) {
+    splice(parents_[i * 2], parents_[i * 2 + 1], cuts_[i], &children_[i * bits_]);
   }
 }
 
-void BitBreeding::mutate(Rng& rng) {
-  for (std::size_t i = 0; i < count_; ++i) {
+void BitBreeding::splice(std::size_t first_row, std::size_t second_row, std::size_t cut, std::uint8_t* child) const {
+  if (cut == 0) cut = bits_;
+  const std::uint8_t* first = chromosome(first_row);
+  const std::uint8_t* second = chromosome(second_row);
+  std::copy(first, first + cut, child);
+  std::copy(second + cut, second + bits_, child + cut);
+}
+
+void BitBreeding::mutate(Rng& rng, std::size_t first) {
+  for (std::size_t i = first; i < count_; ++i) {
     if (next_roles_[i] == ELITE) continue;
     for (std::size_t k = i * bits_; k < (i + 1) * bits_; ++k) {
       if (rng.uniform() < mutation_rate_) {

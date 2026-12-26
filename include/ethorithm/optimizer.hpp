@@ -54,6 +54,7 @@ class OptimizerBase {
 
   void announce(std::string_view phase);  // no-op without observer
   void count_evaluations(std::size_t n = 1) { evaluations_ += n; }
+  void end_iteration();  // increments iteration() and notifies the observer; step() calls it after do_step()
   Rng& rng();                              // throws logic_error before initialize
   void begin_initialize(Seed seed);        // resets iteration, evaluations, rng; marks initialized
   void abort_initialize();                 // back to not-initialized: resets counters, drops rng
