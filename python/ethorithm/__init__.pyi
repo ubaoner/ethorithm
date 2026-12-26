@@ -7,6 +7,7 @@ import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 __all__ = [
+    "BinaryProblem",
     "ContinuousProblem",
     "ExactResult",
     "GraphProblem",
@@ -25,7 +26,7 @@ class _Algorithm(TypedDict):
     id: str
     name: str
     family: Literal["evolutionary", "swarm", "ants", "heuristic"]
-    kind: Literal["continuous", "graph"]
+    kind: Literal["continuous", "graph", "binary"]
 
 class _Parameter(TypedDict):
     name: str
@@ -104,31 +105,55 @@ class ContinuousProblem:
     def upper(self) -> NDArray[np.float64]:
         """A copy, shape (dims,)."""
 
+class BinaryProblem:
+    """n yes/no choices and a score to minimise. To maximise something, return its negative."""
+
+    def __init__(
+        self,
+        n: SupportsIndex,
+        score: Callable[[NDArray[np.float64]], SupportsFloat | SupportsIndex],
+        name: str = "choices",
+    ) -> None:
+        """n: the number of choices, 1 to 10000.
+
+        score gets its own float64 array of shape (n,) with 0.0 and 1.0 and returns a number; lower is better. Use
+        x.astype(bool) to index with it. NaN counts as the worst value.
+        """
+    @property
+    def name(self) -> str: ...
+    @property
+    def size(self) -> int:
+        """The number of choices."""
+
 class Optimizer:
     """One algorithm, run step by step. Create it with make().
 
-    One call at a time: a second call while one runs, from another thread or from the objective itself, raises
+    One call at a time: a second call while one runs, from another thread or from the objective or score itself, raises
     RuntimeError.
     """
 
     def __init__(self, use_make_instead: NoReturn, /) -> None:
         """Raises TypeError. No argument fits, so type checkers reject every direct call."""
     def initialize(
-        self, problem: GraphProblem | ContinuousProblem, seed: SupportsIndex, **params: SupportsFloat | SupportsIndex
+        self,
+        problem: GraphProblem | ContinuousProblem | BinaryProblem,
+        seed: SupportsIndex,
+        **params: SupportsFloat | SupportsIndex,
     ) -> None:
         """Start a new run. schema() lists the parameters.
 
         seed: 0 to 2**64 - 1. Integer parameters also take whole floats such as 3.0; 3.5 is a ValueError.
 
         A bad seed, problem type or parameter leaves an earlier run as it was. After any other error, such as one
-        raised by the objective, initialize() must succeed before the optimizer can be used again.
+        raised by the objective or score, initialize() must succeed before the optimizer can be used again.
         """
     def step(self, n: SupportsIndex = 1) -> None:
         """Run n iterations.
 
-        Python's interpreter lock is released for graph problems, but not for continuous ones, whose objective is
-        Python code. Ctrl-C works between iterations. If the objective raises, or Ctrl-C arrives inside it, the
-        iteration is left unfinished: the optimizer still works, but the run no longer matches one with the same seed.
+        Python's interpreter lock is released for runs that call no Python code, as with graph problems, but not for
+        continuous problems or a BinaryProblem with a Python score. Ctrl-C works between iterations. If the objective
+        or score raises, or Ctrl-C arrives inside it, the iteration is left unfinished: the optimizer still works, but
+        the run no longer matches one with the same seed.
         """
     def set_explain(self, on: bool) -> None:
         """Record the numbers behind each step, in channels named explain_*. Never changes the results."""
@@ -138,6 +163,8 @@ class Optimizer:
     @property
     def best_position(self) -> NDArray[Any]:
         """A copy of the best point so far, floats of shape (dims,).
+
+        For binary problems, the best choices: 0.0 and 1.0, shape (n,).
 
         For graph problems, the best tour: stop indices (integers) in visiting order, shape (n,). With "aco" and
         "mmas" it is empty before the first step.

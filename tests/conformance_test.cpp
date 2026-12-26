@@ -13,8 +13,10 @@
 #include <vector>
 
 #include "ethorithm/problems/benchmarks.hpp"
+#include "ethorithm/problems/knapsack.hpp"
 #include "ethorithm/problems/tsp.hpp"
 #include "ethorithm/registry.hpp"
+#include "support/van.hpp"
 
 using namespace ethorithm;
 
@@ -28,29 +30,36 @@ class PhaseRecorder : public Observer {
   std::vector<std::string> phases;
 };
 
-// Uniform handle over a continuous or graph optimizer plus its problem.
+// Uniform handle over an optimizer of any kind plus its problem.
 class Subject {
  public:
   explicit Subject(const AlgorithmInfo& info) : info_(info) {
     if (info.kind == ProblemKind::Continuous) {
       continuous_ = make_continuous(info.id);
       cproblem_ = benchmarks::rastrigin();
-    } else {
+    } else if (info.kind == ProblemKind::Graph) {
       graph_ = make_graph(info.id);
       gproblem_ = tsp::random(15, 2);
+    } else if (info.kind == ProblemKind::Binary) {
+      binary_ = make_binary(info.id);
+      bproblem_ = knapsack_problem(ethorithm_test::VAN_WEIGHTS, ethorithm_test::VAN_VALUES, ethorithm_test::VAN_LIMIT,
+                                   Overweight::Worthless);
     }
   }
 
   OptimizerBase& opt() {
-    return continuous_ ? static_cast<OptimizerBase&>(*continuous_)
-                       : static_cast<OptimizerBase&>(*graph_);
+    if (continuous_) return *continuous_;
+    if (graph_) return *graph_;
+    return *binary_;
   }
 
   void initialize(const Params& params, Seed seed) {
     if (continuous_) {
       continuous_->initialize(*cproblem_, params, seed);
-    } else {
+    } else if (graph_) {
       graph_->initialize(*gproblem_, params, seed);
+    } else if (binary_) {
+      binary_->initialize(*bproblem_, params, seed);
     }
   }
 
@@ -58,8 +67,10 @@ class Subject {
   AlgorithmInfo info_;
   std::unique_ptr<ContinuousOptimizer> continuous_;
   std::unique_ptr<GraphOptimizer> graph_;
+  std::unique_ptr<BinaryOptimizer> binary_;
   std::optional<ContinuousProblem> cproblem_;
   std::optional<GraphProblem> gproblem_;
+  std::optional<BinaryProblem> bproblem_;
 };
 
 void run_steps(OptimizerBase& o, int n) {
@@ -212,21 +223,26 @@ INSTANTIATE_TEST_SUITE_P(
 
 TEST(Registry, ListsAlgorithmsInStableOrder) {
   auto list = algorithms();
-  ASSERT_EQ(list.size(), 6u);
+  ASSERT_EQ(list.size(), 7u);
   EXPECT_EQ(list[0].id, "pso");
   EXPECT_EQ(list[1].id, "aco");
   EXPECT_EQ(list[2].id, "nearest_untangle");
   EXPECT_EQ(list[3].id, "mmas");
   EXPECT_EQ(list[4].id, "ga");
   EXPECT_EQ(list[5].id, "abc");
+  EXPECT_EQ(list[6].id, "ga_binary");
 }
 
 TEST(Registry, UnknownIdThrows) {
   EXPECT_THROW(make_continuous("nope"), std::invalid_argument);
   EXPECT_THROW(make_graph("nope"), std::invalid_argument);
+  EXPECT_THROW(make_binary("nope"), std::invalid_argument);
 }
 
 TEST(Registry, WrongKindThrows) {
   EXPECT_THROW(make_continuous("aco"), std::invalid_argument);
   EXPECT_THROW(make_graph("pso"), std::invalid_argument);
+  EXPECT_THROW(make_binary("ga"), std::invalid_argument);
+  EXPECT_THROW(make_continuous("ga_binary"), std::invalid_argument);
+  EXPECT_THROW(make_graph("ga_binary"), std::invalid_argument);
 }

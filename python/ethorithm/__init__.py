@@ -7,6 +7,7 @@ import numpy
 
 from . import _core
 from ._core import (
+    BinaryProblem,
     ContinuousProblem,
     GraphProblem,
     Optimizer,
@@ -17,6 +18,7 @@ from ._core import (
 )
 
 __all__ = [
+    "BinaryProblem",
     "ContinuousProblem",
     "ExactResult",
     "GraphProblem",

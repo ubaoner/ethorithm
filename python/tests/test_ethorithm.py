@@ -29,12 +29,24 @@ def bowl(objective=sphere):
     return ethorithm.ContinuousProblem([-5.0, -5.0], [5.0, 5.0], objective)
 
 
+def count(x):
+    return float(x.sum())
+
+
+def small_problem(algorithm, stops=12):
+    """A small problem of the kind the algorithm solves."""
+    kinds = {a["id"]: a["kind"] for a in ethorithm.algorithms()}
+    return {
+        "continuous": bowl,
+        "graph": lambda: ethorithm.random_tour(stops, 1),
+        "binary": lambda: ethorithm.BinaryProblem(12, count),
+    }[kinds[algorithm]]()
+
+
 def ready(algorithm, seed=1, **params):
     """An initialized optimizer on a small problem of the right kind."""
-    kinds = {a["id"]: a["kind"] for a in ethorithm.algorithms()}
-    problem = bowl() if kinds[algorithm] == "continuous" else ethorithm.random_tour(12, 1)
     optimizer = ethorithm.make(algorithm)
-    optimizer.initialize(problem, seed, **params)
+    optimizer.initialize(small_problem(algorithm), seed, **params)
     return optimizer
 
 
@@ -191,6 +203,7 @@ def test_algorithms_and_schema():
         "mmas": ("ants", "graph"),
         "ga": ("evolutionary", "continuous"),
         "abc": ("swarm", "continuous"),
+        "ga_binary": ("evolutionary", "binary"),
     }
     schema = {p["name"]: p for p in ethorithm.make("aco").schema()}
     assert schema["ant_count"]["type"] == "integer"
@@ -328,11 +341,14 @@ def test_random_tour_checks_its_arguments():
 def test_objects_without_init_do_not_crash():
     empty = ethorithm.GraphProblem.__new__(ethorithm.GraphProblem)
     empty_function = ethorithm.ContinuousProblem.__new__(ethorithm.ContinuousProblem)
+    empty_choices = ethorithm.BinaryProblem.__new__(ethorithm.BinaryProblem)
     for use in (
         lambda: empty.points,
         lambda: ethorithm.solve_exact(empty),
         lambda: ethorithm.make("aco").initialize(empty, 1),
         lambda: ethorithm.make("pso").initialize(empty_function, 1),
+        lambda: empty_choices.size,
+        lambda: ethorithm.make("ga_binary").initialize(empty_choices, 1),
         lambda: ethorithm.Optimizer.__new__(ethorithm.Optimizer).step(),
     ):
         with pytest.raises(TypeError, match="__init__"):
@@ -445,7 +461,7 @@ def test_rejected_arguments_leave_the_run_alone(algorithm):
     optimizer = ready(algorithm)
     optimizer.step(3)
     before = optimizer.best_fitness
-    problem = bowl() if algorithm in ("pso", "ga", "abc") else ethorithm.random_tour(5, 1)
+    problem = small_problem(algorithm, stops=5)
     with pytest.raises(ValueError, match="seed"):
         optimizer.initialize(problem, -1)
     with pytest.raises(ValueError, match="nonsense"):
@@ -557,6 +573,149 @@ def test_objective_cannot_use_its_own_optimizer(during, action):
     optimizer.step()
 
 
+# ---- Yes/no problems ----
+
+
+def test_score_arithmetic_does_not_wrap():
+    def score(x):
+        assert x.shape == (2,) and x.dtype == np.float64
+        return x[0] - x[1]
+
+    optimizer = ethorithm.make("ga_binary")
+    optimizer.initialize(ethorithm.BinaryProblem(2, score), 1)
+    optimizer.step(20)
+    assert optimizer.best_fitness == -1
+    np.testing.assert_array_equal(optimizer.best_position, [0, 1])
+    assert score(optimizer.best_position) == optimizer.best_fitness
+
+
+def test_one_gene_per_choice():
+    optimizer = ready("ga_binary")
+    optimizer.step(3)
+    snapshot = optimizer.population()
+    assert snapshot["positions"].shape == (40, 12)
+    assert {name: channel.shape for name, channel in snapshot["channels"].items()} == {
+        "chromosome": (40, 12),
+        "parents": (40, 2),
+        "crossover_point": (40, 1),
+        "mutated_bits": (40, 12),
+    }
+    np.testing.assert_array_equal(snapshot["positions"], snapshot["channels"]["chromosome"])
+
+
+def test_binary_problem_checks_its_arguments():
+    for n in (-1, 0, 10001):
+        with pytest.raises(ValueError, match="size|n must be"):
+            ethorithm.BinaryProblem(n, sphere)
+    with pytest.raises(TypeError, match="n must be an integer"):
+        ethorithm.BinaryProblem(2.0, sphere)
+    with pytest.raises(TypeError, match="score must be callable"):
+        ethorithm.BinaryProblem(2, 3)
+    with pytest.raises(TypeError, match="problem for 'ga_binary' must be a BinaryProblem, not ContinuousProblem"):
+        ethorithm.make("ga_binary").initialize(bowl(), 1)
+
+
+def test_binary_problem_name_and_size():
+    problem = ethorithm.BinaryProblem(np.int64(10000), count)
+    assert (problem.name, problem.size) == ("choices", 10000)
+    assert ethorithm.BinaryProblem(1, count, name="van").name == "van"
+    with pytest.raises(AttributeError):
+        problem.size = 3
+
+
+def test_score_exception_reaches_caller():
+    error = KeyError("boom")
+
+    def explode(x):
+        raise error
+
+    optimizer = ethorithm.make("ga_binary")
+    with pytest.raises(KeyError) as caught:
+        optimizer.initialize(ethorithm.BinaryProblem(12, explode), 1)
+    assert caught.value is error
+    assert "explode" in [entry.name for entry in caught.traceback]
+    with pytest.raises(RuntimeError):
+        optimizer.step()
+
+    optimizer.initialize(ethorithm.BinaryProblem(12, count), 1)
+    optimizer.step()
+    assert math.isfinite(optimizer.best_fitness)
+
+
+def test_score_error_in_a_step():
+    calls = 0
+
+    def sometimes(x):
+        nonlocal calls
+        calls += 1
+        if calls == 100:
+            raise OSError(5, "sensor lost")
+        return count(x)
+
+    optimizer = ethorithm.make("ga_binary")
+    optimizer.initialize(ethorithm.BinaryProblem(12, sometimes), 1)
+    with pytest.raises(OSError, match="sensor lost"):
+        optimizer.step(10)
+    assert optimizer.iteration == 1  # 40 calls at the start, 39 in step 1, then the error
+    optimizer.step()
+    assert optimizer.iteration == 2
+
+
+@pytest.mark.parametrize("result", [None, "1.0", [1.0], np.array([1.0]), 1j, np.complex128(1), np.array("1")])
+def test_score_must_return_a_number(result):
+    with pytest.raises(TypeError, match="score's result must be a number"):
+        ethorithm.make("ga_binary").initialize(ethorithm.BinaryProblem(2, lambda x: result), 1)
+
+
+def test_nan_score_never_wins():
+    optimizer = ethorithm.make("ga_binary")
+    optimizer.initialize(ethorithm.BinaryProblem(12, lambda x: NAN if x[0] == 0 else count(x)), 1)
+    optimizer.step(20)
+    assert math.isfinite(optimizer.best_fitness)
+    assert optimizer.best_position[0] == 1
+
+
+def test_score_gets_its_own_copy():
+    def meddle(x):
+        value = count(x)
+        x[:] = 1e9
+        return value
+
+    optimizer = ethorithm.make("ga_binary")
+    optimizer.initialize(ethorithm.BinaryProblem(12, meddle), 1)
+    optimizer.step()
+    reference = ready("ga_binary")
+    reference.step()
+    np.testing.assert_array_equal(optimizer.population()["positions"], reference.population()["positions"])
+
+
+def test_binary_optimizer_keeps_its_problem_alive():
+    score = Counted()
+    released = weakref.ref(score)
+    optimizer = ethorithm.make("ga_binary")
+    optimizer.initialize(ethorithm.BinaryProblem(2, score), 1)
+    del score
+    gc.collect()
+    with pytest.raises(ValueError, match="nonsense"):
+        optimizer.initialize(ethorithm.BinaryProblem(2, count), 1, nonsense=1)
+    gc.collect()
+    assert released() is not None
+    optimizer.step(3)
+    optimizer.initialize(ethorithm.BinaryProblem(2, count), 1)  # the next problem replaces it
+    gc.collect()
+    assert released() is None
+
+
+def test_cycle_through_the_score_is_collected():
+    score = Counted()
+    score.optimizer = ethorithm.make("ga_binary")
+    score.optimizer.initialize(ethorithm.BinaryProblem(2, score), 1)
+    released = weakref.ref(score)
+    del score
+    gc.collect()
+    assert released() is None
+
+
 # ---- Lifetimes ----
 
 
@@ -617,10 +776,10 @@ def test_other_threads_run_while_a_graph_problem_steps():
     assert optimizer.iteration == 300
 
 
-@pytest.mark.parametrize("algorithm", ["aco", "pso"])
+@pytest.mark.parametrize("algorithm", ["aco", "pso", "ga_binary"])
 def test_two_threads_on_one_optimizer(algorithm):
     optimizer = ready(algorithm)
-    problem = bowl() if algorithm == "pso" else ethorithm.random_tour(12, 1)
+    problem = small_problem(algorithm)
     succeeded = [0, 0]
     unexpected = []
 
@@ -783,6 +942,17 @@ DAEMON_WORK = {
         running.set()
         swarm = ethorithm.make("pso")
         swarm.initialize(ethorithm.ContinuousProblem([0], [1], slow), 1, population_size=1000)
+    """,
+    "score in step": """
+        genes = ethorithm.make("ga_binary")
+        genes.initialize(ethorithm.BinaryProblem(1, slow), 1, population_size=2)
+        running.set()
+        genes.step(10**12)
+    """,
+    "score in initialize": """
+        running.set()
+        genes = ethorithm.make("ga_binary")
+        genes.initialize(ethorithm.BinaryProblem(1, slow), 1, population_size=1000)
     """,
 }
 

@@ -347,6 +347,52 @@ class PyContinuousProblem {
   et::ContinuousProblem problem_;
 };
 
+// Owns the Python score, as PyContinuousProblem owns its objective. A problem made in C++ has no Python code to call.
+class PyBinaryProblem {
+ public:
+  PyBinaryProblem(py::handle n, py::object score, py::handle name)
+      : score_(std::move(score)),
+        problem_(as_text(name, "name"), as_choice_count(n),
+                 [this](const et::BinaryProblem::Choices& x) { return call(x); }),
+        calls_python_(true) {
+    if (PyCallable_Check(score_.ptr()) == 0) {
+      throw py::type_error("score must be callable, not " + type_name(score_));
+    }
+  }
+  explicit PyBinaryProblem(et::BinaryProblem problem) : problem_(std::move(problem)), calls_python_(false) {}
+  PyBinaryProblem(const PyBinaryProblem&) = delete;
+  PyBinaryProblem& operator=(const PyBinaryProblem&) = delete;
+
+  const et::BinaryProblem& problem() const { return problem_; }
+  bool calls_python() const { return calls_python_; }
+  std::string name() const { return problem_.name(); }
+  std::size_t size() const { return problem_.size(); }
+
+  int traverse(visitproc visit, void* arg) const {
+    Py_VISIT(score_.ptr());
+    return 0;
+  }
+  void clear() { py::object gone = std::move(score_); }
+
+ private:
+  // A size too large for std::size_t must not wrap around into an allowed one.
+  static std::size_t as_choice_count(py::handle n) {
+    constexpr std::uint64_t too_large = et::BinaryProblem::MAX_SIZE + 1;
+    return static_cast<std::size_t>(std::min(as_unsigned(n, "n"), too_large));
+  }
+
+  // Zeros and ones as float64: with uint8, x[0] - x[1] would wrap around.
+  double call(const et::BinaryProblem::Choices& x) const {
+    if (!score_) throw std::logic_error("the problem was already freed");
+    const py::object argument = to_array(std::vector<double>(x.begin(), x.end()), {x.size()});
+    return as_double(call_python(score_, argument), "the score's result");
+  }
+
+  py::object score_;
+  et::BinaryProblem problem_;
+  bool calls_python_;
+};
+
 // ---- Optimizer ----
 
 const char* family_name(et::Family family) {
@@ -359,6 +405,15 @@ const char* family_name(et::Family family) {
   throw std::logic_error("unknown algorithm family");
 }
 
+const char* kind_name(et::ProblemKind kind) {
+  switch (kind) {
+    case et::ProblemKind::Continuous: return "continuous";
+    case et::ProblemKind::Graph: return "graph";
+    case et::ProblemKind::Binary: return "binary";
+  }
+  throw std::logic_error("unknown problem kind");
+}
+
 py::list algorithms() {
   py::list out;
   for (const et::AlgorithmInfo& info : et::algorithms()) {
@@ -366,7 +421,7 @@ py::list algorithms() {
     entry["id"] = info.id;
     entry["name"] = info.name;
     entry["family"] = family_name(info.family);
-    entry["kind"] = info.kind == et::ProblemKind::Continuous ? "continuous" : "graph";
+    entry["kind"] = kind_name(info.kind);
     out.append(entry);
   }
   return out;
@@ -376,9 +431,12 @@ class PyOptimizer {
  public:
   explicit PyOptimizer(const std::string& id) : id_(id) {
     for (const et::AlgorithmInfo& info : et::algorithms()) {
-      if (info.id == id && info.kind == et::ProblemKind::Continuous) continuous_ = et::make_continuous(id);
+      if (info.id != id) continue;
+      if (info.kind == et::ProblemKind::Continuous) continuous_ = et::make_continuous(id);
+      if (info.kind == et::ProblemKind::Graph) graph_ = et::make_graph(id);
+      if (info.kind == et::ProblemKind::Binary) binary_ = et::make_binary(id);
     }
-    if (!continuous_) graph_ = et::make_graph(id);  // throws for an unknown id
+    if (!continuous_ && !graph_ && !binary_) graph_ = et::make_graph(id);  // throws for an unknown id
     schema_ = base().schema();
   }
 
@@ -391,26 +449,25 @@ class PyOptimizer {
       graph_->initialize(as<et::GraphProblem>(problem, "problem for '" + id_ + "'"), params, seed_value);
       return;
     }
-    const auto& function = as<PyContinuousProblem>(problem, "problem for '" + id_ + "'");
-    // The library's copy points into the Python object, which must therefore live as long as the copy does.
-    py::object previous = std::exchange(problem_, py::reinterpret_borrow<py::object>(problem));
-    try {
-      continuous_->initialize(function.problem(), params, seed_value);
-    } catch (...) {
-      // A bad parameter is found before anything changes, and an earlier run stays as it was.
-      if (continuous_->initialized()) problem_ = std::move(previous);
-      else problem_ = py::object();
-      throw;
+    if (continuous_) {
+      const auto& function = as<PyContinuousProblem>(problem, "problem for '" + id_ + "'");
+      initialize_keeping(*continuous_, function.problem(), problem, params, seed_value);
+      return;
     }
+    const auto& choices = as<PyBinaryProblem>(problem, "problem for '" + id_ + "'");
+    initialize_keeping(*binary_, choices.problem(), problem, params, seed_value);
+    calls_python_ = choices.calls_python();  // only now: after a rejected argument the earlier run goes on
   }
 
   void step(py::handle n) {
     std::uint64_t left = as_unsigned(n, "n");
     const Use use(*this);
     if (!base().initialized()) throw std::logic_error("optimizer: step() called before initialize()");
-    if (continuous_) {
+    et::OptimizerBase& run = base();
+    // A run that calls Python code keeps the lock.
+    if (continuous_ || (binary_ && calls_python_)) {
       for (; left > 0; --left) {
-        continuous_->step();
+        run.step();
         check_signals();
       }
       return;
@@ -420,7 +477,7 @@ class PyOptimizer {
         const Unlocked unlocked;
         const auto until = Clock::now() + SLICE;
         do {
-          graph_->step();
+          run.step();
           --left;
         } while (left > 0 && Clock::now() < until);
       }
@@ -508,8 +565,14 @@ class PyOptimizer {
     return 0;
   }
   void clear() {
-    if (!continuous_) return;
-    continuous_ = et::make_continuous(id_);  // forgets the copy that points into the problem
+    // A new optimizer forgets the copy that points into the problem.
+    if (continuous_) {
+      continuous_ = et::make_continuous(id_);
+    } else if (binary_) {
+      binary_ = et::make_binary(id_);
+    } else {
+      return;
+    }
     py::object gone = std::move(problem_);
   }
 
@@ -534,7 +597,24 @@ class PyOptimizer {
 
   et::OptimizerBase& base() const {
     if (continuous_) return *continuous_;
-    return *graph_;
+    if (graph_) return *graph_;
+    return *binary_;
+  }
+
+  // The library's copy of the problem points into the Python object `owner`, which must therefore live as long as the
+  // copy does.
+  template <class Run, class Problem>
+  void initialize_keeping(Run& optimizer, const Problem& problem, py::handle owner, const et::Params& params,
+                          std::uint64_t seed) {
+    py::object previous = std::exchange(problem_, py::reinterpret_borrow<py::object>(owner));
+    try {
+      optimizer.initialize(problem, params, seed);
+    } catch (...) {
+      // A bad parameter is found before anything changes, and an earlier run stays as it was.
+      if (optimizer.initialized()) problem_ = std::move(previous);
+      else problem_ = py::object();
+      throw;
+    }
   }
 
   // The library checks names, ranges and whole numbers.
@@ -548,9 +628,11 @@ class PyOptimizer {
   }
 
   std::string id_;
-  py::object problem_;  // keeps a continuous problem alive; empty for graph problems
-  std::unique_ptr<et::ContinuousOptimizer> continuous_;  // one of these two is set
+  py::object problem_;  // keeps a continuous or binary problem alive; empty for graph problems
+  std::unique_ptr<et::ContinuousOptimizer> continuous_;  // one of these three is set
   std::unique_ptr<et::GraphOptimizer> graph_;
+  std::unique_ptr<et::BinaryOptimizer> binary_;
+  bool calls_python_ = false;  // of the binary run: whether its score is Python code
   et::ParamSchema schema_;
   std::atomic<bool> busy_{false};
 };
@@ -639,6 +721,14 @@ PYBIND11_MODULE(_core, m) {
       .def_property_readonly("lower", method(&PyContinuousProblem::lower), "A copy, shape (dims,).")
       .def_property_readonly("upper", method(&PyContinuousProblem::upper), "A copy, shape (dims,).");
 
+  py::class_<PyBinaryProblem>(m, "BinaryProblem", "n yes/no choices and a score to minimise.",
+                              garbage_collected<PyBinaryProblem>())
+      .def(py::init<py::handle, py::object, py::handle>(), py::arg("n"), py::arg("score"), py::arg("name") = "choices",
+           "n: the number of choices, 1 to 10000. score: gets its own float64 array of shape (n,) with 0.0 and 1.0 and "
+           "returns a number; lower is better. Use x.astype(bool) to index with it.")
+      .def_property_readonly("name", method(&PyBinaryProblem::name))
+      .def_property_readonly("size", method(&PyBinaryProblem::size), "The number of choices.");
+
   py::class_<PyOptimizer>(m, "Optimizer", "One algorithm, run step by step. Create it with make().",
                           garbage_collected<PyOptimizer>())
       .def("initialize", method(&PyOptimizer::initialize), py::arg("problem"), py::arg("seed"),
@@ -656,7 +746,7 @@ PYBIND11_MODULE(_core, m) {
       .def_property_readonly("iteration", method(&PyOptimizer::iteration), "Iterations since initialize().");
 
   // Users import them from the package, and that is where messages should point.
-  for (const char* name : {"GraphProblem", "ContinuousProblem", "Optimizer"}) {
+  for (const char* name : {"GraphProblem", "ContinuousProblem", "BinaryProblem", "Optimizer"}) {
     m.attr(name).attr("__module__") = "ethorithm";
   }
 

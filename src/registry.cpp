@@ -6,6 +6,7 @@
 #include "ethorithm/algorithms/abc.hpp"
 #include "ethorithm/algorithms/aco.hpp"
 #include "ethorithm/algorithms/ga.hpp"
+#include "ethorithm/algorithms/ga_binary.hpp"
 #include "ethorithm/algorithms/mmas.hpp"
 #include "ethorithm/algorithms/nearest_untangle.hpp"
 #include "ethorithm/algorithms/pso.hpp"
@@ -20,6 +21,7 @@ std::vector<AlgorithmInfo> algorithms() {
       {"mmas", "MAX-MIN Ant System", Family::Ants, ProblemKind::Graph},
       {"ga", "Genetic Algorithm", Family::Evolutionary, ProblemKind::Continuous},
       {"abc", "Artificial Bee Colony", Family::Swarm, ProblemKind::Continuous},
+      {"ga_binary", "Genetic Algorithm (yes/no)", Family::Evolutionary, ProblemKind::Binary},
   };
 }
 
@@ -44,6 +46,17 @@ std::unique_ptr<GraphOptimizer> make_graph(std::string_view id) {
     if (a.id == id) {
       throw std::invalid_argument("registry: algorithm '" + std::string(id) +
                                   "' is not a graph optimizer");
+    }
+  }
+  throw std::invalid_argument("registry: unknown algorithm id '" + std::string(id) + "'");
+}
+
+std::unique_ptr<BinaryOptimizer> make_binary(std::string_view id) {
+  if (id == "ga_binary") return std::make_unique<GaBinary>();
+  for (const auto& a : algorithms()) {
+    if (a.id == id) {
+      throw std::invalid_argument("registry: algorithm '" + std::string(id) +
+                                  "' is not a binary optimizer");
     }
   }
   throw std::invalid_argument("registry: unknown algorithm id '" + std::string(id) + "'");
