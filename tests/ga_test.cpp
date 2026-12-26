@@ -13,6 +13,7 @@
 #include "ethorithm/algorithms/ga.hpp"
 #include "ethorithm/observer.hpp"
 #include "ethorithm/problems/benchmarks.hpp"
+#include "support/breeding_hash.hpp"
 
 using namespace ethorithm;
 
@@ -372,3 +373,28 @@ TEST(Ga, UseBeforeInitializeThrows) {
   EXPECT_THROW(ga.population(), std::logic_error);
   EXPECT_THROW(ga.step(), std::logic_error);
 }
+
+// Pinned on Linux only: elsewhere a compiler may fuse a multiplication and an addition in decode().
+#if defined(__linux__)
+TEST(Ga, ResultsAreBitIdentical) {
+  struct Golden { bool custom; Seed seed; double best; std::uint64_t hash; };
+  const Golden golden[] = {
+      {false, 1, 1.2207403787600855e-08, 14267065050689802999ull},
+      {false, 2, 1.2207403787600855e-08, 11641130054171577350ull},
+      {true, 1, 0.00080628681276432429, 17962155826654222559ull},
+      {true, 2, 0.00080628681276432429, 2475199002700627786ull},
+  };
+  for (const Golden& g : golden) {
+    Params params;
+    if (g.custom) {
+      params.set("population_size", 30).set("bits_per_dimension", 8).set("crossover_rate", 0.7)
+          .set("mutation_rate", 0.05).set("tournament_size", 2).set("elitism", 3);
+    }
+    Ga ga;
+    ga.initialize(benchmarks::sphere(), params, g.seed);
+    for (int i = 0; i < 100; ++i) ga.step();
+    EXPECT_EQ(ga.best().fitness, g.best) << "custom=" << g.custom << " seed=" << g.seed;
+    EXPECT_EQ(ethorithm_test::breeding_hash(ga.population()), g.hash) << "custom=" << g.custom << " seed=" << g.seed;
+  }
+}
+#endif
