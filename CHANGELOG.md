@@ -4,6 +4,7 @@
 
 - Add yes/no problems: `BinaryProblem` is a number of choices and a score to minimise, a new kind beside continuous and graph problems (`ProblemKind::Binary`). `make_binary` makes its optimizers.
 - Add the `ga_binary` optimizer (`Family::Evolutionary`): a genetic algorithm with one gene per choice. Its parameters are those of `ga` without `bits_per_dimension`, but `mutation_rate` defaults to 0.05; about 1 / number of choices is a good start. It always publishes the channels `chromosome`, `parents`, `crossover_point` and `mutated_bits`. A NaN score counts as infinity.
+- Add `GaBinary::breed_from` and `GaBinary::child_of`, in Python too: choose the parents of the next generation yourself, keep them if you like, and add children made by hand from two parents and a cut (`HandMadeChild`). If `breed_from` throws, the run is as it was before.
 - Add `knapsack_problem`, "pack the van" (0/1 knapsack), with whole-number weights and two rules for a load over the limit: worthless, or a penalty per unit. Under the first, a tight limit gives the search little to learn from.
 - Add `exact::solve_knapsack`: the best load, for at most 64 parcels, where the smaller of the limit and the total weight is at most 500,000. Beyond that it throws.
 - The Python package has them too: `BinaryProblem`, `make("ga_binary")`, `knapsack_problem`, `solve_knapsack` and its result `ExactLoad`.

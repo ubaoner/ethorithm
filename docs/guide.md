@@ -166,6 +166,49 @@ Lower is better, so to maximise something, return its negative. A NaN score coun
 
 `ga_binary` has the parameters of `ga` without `bits_per_dimension`. Its `mutation_rate` is the chance that each choice of a child flips; about 1 / number of choices is a good start, and the default, 0.05, fits 20 choices.
 
+### Choose the parents yourself
+
+`breed_from(picks)` breeds the next generation of `ga_binary` from individuals you pick, in place of `step()`. `child_of(parent_a, parent_b, cut)` shows a single child first, and changes nothing:
+
+```cpp
+#include <ethorithm/ethorithm.hpp>
+#include <iostream>
+
+int main() {
+  ethorithm::GaBinary ga;
+  ga.initialize(ethorithm::knapsack_problem({12, 7, 11, 8, 9, 6}, {24, 13, 23, 15, 16, 11}, 30), {}, 1);
+
+  std::cout << "child:";
+  for (int choice : ga.child_of(5, 12, 3)) std::cout << " " << choice;  // 0 to 2 from row 5, the rest from row 12
+  std::cout << "\n";
+
+  ga.breed_from({5, 12, 4}, true, {{5, 12, 3}});  // keep the three picks, and add that child
+  const auto next = ga.population();
+  std::cout << "first five:";
+  for (std::size_t i = 0; i < 5; ++i) std::cout << " " << next.role_names[next.roles[i]];
+  std::cout << "\n";
+}
+```
+
+It prints:
+
+```text
+child: 1 0 1 1 0 1
+first five: elite elite elite offspring offspring
+```
+
+The picks are rows of `population()`, at least two different ones. The new generation holds, in this order:
+
+1. With `keep_picks`, the picks, unchanged. They have the role `elite`, and `parents` names the row each came from, twice.
+2. The children you made by hand, each a `HandMadeChild` of two rows and a cut. They do not mutate, and any individual can be a parent.
+3. In all other places, children of two different picks drawn at random. They are always cut, at a random point, and then mutate at `mutation_rate`.
+
+The cut means what the channel `crossover_point` shows: the first choice taken from the second parent. All choices before it come from the first parent, and 0 copies the first parent. `crossover_rate`, `tournament_size` and `elitism` do not apply here. Phases, channels, `best()` and `iteration()` go on as in a step, and `step()` continues from the new population.
+
+Bad arguments throw `std::invalid_argument`: fewer than two different picks, a row or cut out of range, kept picks that leave no place for a child, or more children than places. If the call throws, also when the score does, the population, `best()`, `iteration()` and the random state are as they were.
+
+In Python, both are methods of the optimizer: `ga.breed_from([5, 12, 4], keep_picks=True, children=[(5, 12, 3)])` and `ga.child_of(5, 12, 3)`.
+
 ### Pack the van
 
 `knapsack_problem(weights, values, limit)` is the 0/1 knapsack problem: choice i puts parcel i in the van. A load within the limit, also one exactly at it, costs minus its value. The last argument sets what a heavier load costs:

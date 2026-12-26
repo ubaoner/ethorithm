@@ -116,6 +116,30 @@ score 9, offers [1 3 5]
 
 The [guide](https://github.com/ubaoner/ethorithm/blob/main/docs/guide.md#yesno-problems) says more about both.
 
+### Choose the parents yourself
+
+`breed_from(picks)` breeds the next generation of `ga_binary` from the individuals you pick, in place of `step()`. `child_of(parent_a, parent_b, cut)` shows a single child first, and changes nothing:
+
+```python
+import ethorithm
+
+ga = ethorithm.make("ga_binary")
+ga.initialize(ethorithm.knapsack_problem([12, 7, 11, 8, 9, 6], [24, 13, 23, 15, 16, 11], 30), seed=1)
+print(ga.child_of(5, 12, 3))  # choices 0 to 2 from row 5, the rest from row 12
+
+ga.breed_from([5, 12, 4], keep_picks=True, children=[(5, 12, 3)])
+print(ga.population()["roles"][:5])
+```
+
+It prints:
+
+```text
+[1. 0. 1. 1. 0. 1.]
+['elite' 'elite' 'elite' 'offspring' 'offspring']
+```
+
+The picks are rows of `population()`. With `keep_picks`, they go into the new generation first, unchanged. Then come the `children` you made by hand, and in all other places children of two different picks, cut at a random point and mutated. `crossover_rate`, `tournament_size` and `elitism` do not apply. If the call raises, the run is as it was before.
+
 ## Algorithms
 
 `algorithms()` lists them, and `make(id).schema()` lists the parameters of one, with range and default.
