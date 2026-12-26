@@ -3,7 +3,7 @@ project(ethorithm VERSION 0.8.0 LANGUAGES CXX)
 
 option(ETHORITHM_BUILD_TESTS "Build ethorithm unit tests" ${PROJECT_IS_TOP_LEVEL})
 option(ETHORITHM_BUILD_EXAMPLES "Build ethorithm examples" ${PROJECT_IS_TOP_LEVEL})
-option(ETHORITHM_BUILD_BENCH "Build the ethorithm tour quality benchmark" OFF)
+option(ETHORITHM_BUILD_BENCH "Build the ethorithm benchmarks" OFF)
 option(ETHORITHM_WERROR "Treat compiler warnings as errors" OFF)
 option(ETHORITHM_BUILD_FUZZ "Build the libFuzzer targets in fuzz/ (LLVM Clang only)" OFF)
 

@@ -1,6 +1,8 @@
+#include <cstdint>
 #include <iostream>
 #include <sstream>
 #include <string_view>
+#include <vector>
 
 #include <ethorithm/ethorithm.hpp>
 #include <ethorithm/version.hpp>
@@ -58,5 +60,15 @@ int main() {
     std::cout << id << ": " << start << " -> " << optimizer->best().fitness << "\n";
     if (!(optimizer->best().fitness < start)) return 1;
   }
+
+  // v0.9.0: a genetic algorithm for yes/no problems packs the best load of a van, and the exact solver proves it.
+  const std::vector<std::int64_t> weights = {12, 7, 11, 8, 9, 6, 14, 3, 10, 5, 13, 4};
+  const std::vector<double> values = {24, 13, 23, 15, 16, 11, 28, 5, 19, 9, 27, 7};
+  auto packer = ethorithm::make_binary("ga_binary");
+  packer->initialize(ethorithm::knapsack_problem(weights, values, 50), {}, 1);
+  for (int i = 0; i < 100; ++i) packer->step();
+  const auto load = ethorithm::exact::solve_knapsack(weights, values, 50);
+  std::cout << "van: " << -packer->best().fitness << ", proven best " << load.value << "\n";
+  if (packer->best().fitness != -102.0 || load.value != 102.0 || !load.proven) return 1;
   return 0;
 }
