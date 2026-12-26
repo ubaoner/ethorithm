@@ -1147,36 +1147,14 @@ def test_two_optimizers_step_one_van_problem_in_parallel():
 def test_other_threads_run_while_a_graph_problem_steps():
     optimizer = ethorithm.make("aco")
     optimizer.initialize(ethorithm.random_tour(100, 1), 1)
-    worker = threading.Thread(target=optimizer.step, args=(300,))
-    refused = 0
-    worker.start()
-    while worker.is_alive():
-        try:
-            optimizer.iteration
-        except RuntimeError as error:
-            assert "in use" in str(error)
-            refused += 1
-        time.sleep(0.001)
-    worker.join()
-    assert refused > 0
+    assert refused_while_stepping(optimizer, 300) > 0
     assert optimizer.iteration == 300
 
 
 def test_other_threads_run_while_a_van_problem_steps():
     optimizer = ethorithm.make("ga_binary")
     optimizer.initialize(ethorithm.knapsack_problem(*VAN), 1, population_size=1000)
-    worker = threading.Thread(target=optimizer.step, args=(2000,))
-    refused = 0
-    worker.start()
-    while worker.is_alive():
-        try:
-            optimizer.iteration
-        except RuntimeError as error:
-            assert "in use" in str(error)
-            refused += 1
-        time.sleep(0.001)
-    worker.join()
-    assert refused > 0
+    assert refused_while_stepping(optimizer, 2000) > 0
     assert optimizer.iteration == 2000
 
 
