@@ -5,6 +5,7 @@ The [README](../README.md) shows what the library is for and how to install it. 
 - [Watch the phases](#watch-the-phases)
 - [Snapshots](#snapshots)
 - [Explain recording](#explain-recording)
+- [Yes/no problems](#yesno-problems)
 - [Road networks](#road-networks)
 - [Stop pools](#stop-pools)
 - [TSPLIB maps](#tsplib-maps)
@@ -51,7 +52,7 @@ const ethorithm::Channel* velocity = pop.channel("velocity");
 
 ## Explain recording
 
-Explain recording is opt-in and off by default. With `set_explain(true)` (before or after `initialize`), `population()` adds `explain_*` channels showing the numbers behind the most recent step. It never changes the random sequence or the results, and uses no memory while off. `nearest_untangle` has no explain channels. `ga` and `abc` need no recording: `population()` always carries the channels listed for them here.
+Explain recording is opt-in and off by default. With `set_explain(true)` (before or after `initialize`), `population()` adds `explain_*` channels showing the numbers behind the most recent step. It never changes the random sequence or the results, and uses no memory while off. `nearest_untangle` has no explain channels. `ga`, `ga_binary` and `abc` need no recording: `population()` always carries the channels listed for them here.
 
 | Algorithm | Channel | Scope / stride | Meaning |
 |-----------|---------|----------------|---------|
@@ -70,6 +71,10 @@ Explain recording is opt-in and off by default. With `set_explain(true)` (before
 | `ga` | `parents` | agent / 2 | Rows of both parents in the population before the step; an elite points to itself |
 | `ga` | `crossover_point` | agent / 1 | Index of the first bit from the second parent; 0 means a copy of the first |
 | `ga` | `mutated_bits` | agent / bits | 1.0 if mutation flipped that bit, else 0.0 |
+| `ga_binary` | `chromosome` | agent / n | One bit for each of the n choices; the same numbers as the agent's position |
+| `ga_binary` | `parents` | agent / 2 | As for `ga` |
+| `ga_binary` | `crossover_point` | agent / 1 | As for `ga` |
+| `ga_binary` | `mutated_bits` | agent / n | As for `ga` |
 | `abc` | `source_index` | agent / 1 | The food source the bee last worked on |
 | `abc` | `food_positions` | global / F * dimensions | The points of the F = `food_sources` sources, source after source |
 | `abc` | `food_fitness` | global / F | Objective value of each source, lower is better; not the weight onlookers choose by |
@@ -86,11 +91,106 @@ const auto* social = pop.channel("explain_social");
 
 Once explain is on and the optimizer is initialized, all its `explain_*` channels exist. These are zero-filled until the next step, also when you switch explain on in the middle of a run.
 
-To draw where the children of `ga` come from, keep the snapshot from before the step, because `parents` refers to its rows. Or read `population()` in an observer when `evaluate` starts: until `replacement` has run, `chromosome`, positions, fitness and roles are still the old population's, while the other three channels already describe the children. The new roles appear only after `replacement`. Use them to find the elites: an agent that points to itself need not be one, because a child can have the same parent twice, and that parent can be its own row. Before the first step, every agent points to itself.
+To draw where the children of `ga` or `ga_binary` come from, keep the snapshot from before the step, because `parents` refers to its rows. Or read `population()` in an observer when `evaluate` starts: until `replacement` has run, `chromosome`, positions, fitness and roles are still the old population's, while the other three channels already describe the children. The new roles appear only after `replacement`. Use them to find the elites: an agent that points to itself need not be one, because a child can have the same parent twice, and that parent can be its own row. Before the first step, every agent points to itself.
 
 In `abc`, the agents are the bees and the food sources are in the global channels. Rows 0 to F-1 are the employed bees, each on its own source, and rows F to 2F-1 the onlookers. A bee's position is the point it last tried, which its source took over only if it was better. The channels are up to date at the start of every phase. When a source has been abandoned, the bee in its row has the role `scout` until the next step's `employed` phase has run, and stands on the source's new, random point.
 
 `explain_choices` is by far the largest channel: ants * (n-1) * n doubles of 8 bytes. With 20 ants and 1,000 stops that is 20 * 999 * 1,000 * 8 bytes, about 160 MB, and every `population()` snapshot copies it.
+
+## Yes/no problems
+
+A `BinaryProblem` is a number of yes/no choices and a score to minimise. `ga_binary` (`GaBinary`, or `make_binary("ga_binary")`) searches it with one gene per choice. The score gets one entry per choice, 1 for yes and 0 for no. This one asks for exactly 3 of 8 offers, as cheap as possible; each offer too many or too few costs 100:
+
+```cpp
+#include <ethorithm/ethorithm.hpp>
+#include <cstdint>
+#include <cstdlib>
+#include <iostream>
+#include <vector>
+
+int main() {
+  const std::vector<double> prices = {7, 3, 9, 4, 8, 2, 6, 5};
+  const ethorithm::BinaryProblem offers("offers", prices.size(), [&](const std::vector<std::uint8_t>& x) {
+    double total = 0.0;
+    int count = 0;
+    for (std::size_t i = 0; i < x.size(); ++i) {
+      if (x[i]) {
+        total += prices[i];
+        ++count;
+      }
+    }
+    return total + 100.0 * std::abs(count - 3);
+  });
+  ethorithm::GaBinary ga;
+  ga.initialize(offers, {}, 1);
+  for (int generation = 0; generation < 50; ++generation) ga.step();
+
+  std::cout << "score " << ga.best().fitness << ", offers";
+  for (std::size_t i = 0; i < prices.size(); ++i) {
+    if (ga.best().position[i] == 1.0) std::cout << " " << i;
+  }
+  std::cout << "\n";
+}
+```
+
+It prints:
+
+```text
+score 9, offers 1 3 5
+```
+
+In Python, the score gets a float64 array of 0.0 and 1.0:
+
+```python
+import ethorithm
+import numpy as np
+
+prices = np.array([7, 3, 9, 4, 8, 2, 6, 5])
+
+def score(x):
+    return x @ prices + 100 * abs(x.sum() - 3)
+
+ga = ethorithm.make("ga_binary")
+ga.initialize(ethorithm.BinaryProblem(8, score), seed=1)
+ga.step(50)
+print(f"score {ga.best_fitness:.0f}, offers {np.flatnonzero(ga.best_position)}")
+```
+
+It prints:
+
+```text
+score 9, offers [1 3 5]
+```
+
+Lower is better, so to maximise something, return its negative. A NaN score counts as infinity. A problem has 1 to `BinaryProblem::MAX_SIZE` (10,000) choices.
+
+`ga_binary` has the parameters of `ga` without `bits_per_dimension`. Its `mutation_rate` is the chance that each choice of a child flips; about 1 / number of choices is a good start, and the default, 0.05, fits 20 choices.
+
+### Pack the van
+
+`knapsack_problem(weights, values, limit)` is the 0/1 knapsack problem: choice i puts parcel i in the van. A load within the limit, also one exactly at it, costs minus its value. The last argument sets what a heavier load costs:
+
+| Rule | Cost of a load over the limit |
+|------|-------------------------------|
+| `Overweight::Worthless` (default; `"worthless"` in Python) | 1, however heavy; an empty van costs 0 |
+| `Overweight::PenaltyPerUnit` (`"penalty"`) | `penalty` * (weight - limit) - value |
+
+Under `worthless`, all overweight loads look alike. With a tight limit, most loads are overweight and the search has little to learn from. Use the penalty rule there: a load that is closer to fitting costs less. From [the benchmark](benchmarks.md#yesno-problems), with the limit at 5% of the total weight, out of 100 runs each:
+
+| Parcels | Rule | Reached the best | Found a legal load |
+|---:|---|---:|---:|
+| 20 | worthless | 23 | 28 |
+| 20 | penalty | 100 | 100 |
+| 50 | worthless | 0 | 0 |
+| 50 | penalty | 60 | 100 |
+
+With the penalty rule, `best()` can be overweight until a better legal load is found, so check its weight.
+
+Left out, `penalty` is twice the largest value (1 if all values are 0). That keeps every overweight load worse than the best legal one: unloading at most one parcel for each unit over the limit makes a load legal, and no parcel is worth more than the largest value. A penalty at or below the largest value may let an overweight load win.
+
+Weights and the limit are whole numbers, so that sums are exact and a load at the limit is never a rounding question. For fractions, use a smaller unit, such as grams instead of kilograms. There are 1 to 10,000 parcels, each weighing 0 to `MAX_PARCEL_WEIGHT` (1,000,000,000). Values are finite and not negative, with a finite sum. The limit is not negative. A penalty is finite, above 0, and only allowed with the penalty rule. Anything else throws `std::invalid_argument`.
+
+`exact::solve_knapsack(weights, values, limit)` finds the most valuable load within the limit by dynamic programming over weight. It takes at most `exact::MAX_EXACT_ITEMS` (64) parcels, and the smaller of the limit and the total weight must be at most `exact::MAX_EXACT_LIMIT` (500,000). Beyond that it throws; it never approximates, so `proven` is true in every result.
 
 ## Road networks
 

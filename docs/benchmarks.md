@@ -67,3 +67,40 @@ The program also takes a map in the TSPLIB format with its published best length
 ```
 
 The length you give is then the reference, and the program does not check that it is optimal. If a method finds a shorter tour, the program prints an error instead of the table. The map needs symmetric costs. This repository contains no TSPLIB files; [the guide](guide.md#tsplib-maps) says where to find them.
+
+## Yes/no problems
+
+How often does `ga_binary` pack the best load of a van? The program [bench/knapsack_quality.cpp](../bench/knapsack_quality.cpp) runs it on random vans and compares each run with `exact::solve_knapsack`. It is built with the same option as above:
+
+```bash
+./build/bench/knapsack_quality
+```
+
+Measured on 2026-12-26 with version 0.9.0 on the same machine and compiler. This is the program's output:
+
+5 vans per size, seeds 1 to 20, 200 generations: 100 runs per row.
+
+| Parcels | Limit | Rule | Reached the best | Found a legal load | Median generation |
+|---:|---:|---|---:|---:|---:|
+| 20 | 50% | worthless | 97 | 100 | 33 |
+| 20 | 50% | penalty | 97 | 100 | 25 |
+| 20 | 5% | worthless | 23 | 28 | 134 |
+| 20 | 5% | penalty | 100 | 100 | 17 |
+| 50 | 50% | worthless | 14 | 100 | 124 |
+| 50 | 50% | penalty | 14 | 100 | 110 |
+| 50 | 5% | worthless | 0 | 0 | - |
+| 50 | 5% | penalty | 60 | 100 | 111 |
+
+Whole run: 2.0 s.
+
+The counts are the same on every run of the same build.
+
+- **Vans:** for s = 1 to 5, each parcel weighs 1 to 30 and is worth 1 to 50, drawn from `Rng(s)`.
+- **Limit:** that share of the weight of all parcels, rounded down.
+- **Rule:** what a load over the limit costs, `worthless` or `penalty` with its default penalty; see [the guide](guide.md#pack-the-van).
+- **Parameters:** `mutation_rate` is 1 / number of parcels, so 0.05 for 20 and 0.02 for 50. All others are the defaults.
+- **Reached the best:** runs whose best load is worth as much as the proven best.
+- **Found a legal load:** runs whose best load at the end fits in the van.
+- **Median generation:** of the runs that reached the best, the generation in which they first did.
+
+With 50 parcels and half the total weight as the limit, most runs ended below the best load under either rule. With the tight limit, `worthless` mostly failed, and on 50 parcels no run found a load that fits.

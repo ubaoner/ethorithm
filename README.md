@@ -50,6 +50,7 @@ It is not the fastest solver. For the fastest solver on large tours, use a dedic
 | `mmas` | MAX-MIN Ant System | Ants | Graph (TSP) |
 | `ga` | Genetic Algorithm | Evolutionary | Continuous |
 | `abc` | Artificial Bee Colony | Swarm | Continuous |
+| `ga_binary` | Genetic Algorithm (yes/no) | Evolutionary | Yes/no |
 
 ACO's `local_search` parameter (0 or 1, default 0) polishes each ant's tour with 2-opt + Or-opt before it deposits ("ants + 2-opt polish"). On larger maps with evenly spread stops, add `neighbour_count` (such as 10; default 0) to polish faster by only joining stops to their nearest ones. If many stops lie close together in groups, keep 0 or [choose the count with care](docs/guide.md#baselines-bounds-and-exact-solvers). `mmas` has the same two parameters. `nearest_untangle` is the classic baseline as a steppable optimizer: the nearest-neighbour tour, then up to `moves_per_iteration` improving moves per iteration (default 1) until none is left. The polish and `nearest_untangle` need symmetric costs.
 
@@ -65,6 +66,35 @@ How much longer the tours are than the best known ones, as the mean over five ra
 | 150 | 26.47% | 10.01% | 0.01% | 3.24% | 0.00% | 1 of 5 |
 
 Where a reference is not proven, a shorter tour may exist. The rounds are equal but the time is not: polishing takes longer. [docs/benchmarks.md](docs/benchmarks.md) has the times, the method and the command to run it yourself.
+
+## Pick a subset
+
+Some problems are a row of yes/no choices. In "pack the van", each choice puts one parcel in, and the van carries only so much. `ga_binary` searches such choices, and an exact solver finds the best load to compare with:
+
+```cpp
+#include <ethorithm/ethorithm.hpp>
+#include <cstdint>
+#include <iostream>
+#include <vector>
+
+int main() {
+  const std::vector<std::int64_t> weights = {12, 7, 11, 8, 9, 6, 14, 3, 10, 5, 13, 4};  // kg
+  const std::vector<double> values = {24, 13, 23, 15, 16, 11, 28, 5, 19, 9, 27, 7};
+  ethorithm::GaBinary ga;
+  ga.initialize(ethorithm::knapsack_problem(weights, values, 50), {}, 1);  // the van carries 50 kg
+  for (int generation = 0; generation < 100; ++generation) ga.step();
+  const auto best = ethorithm::exact::solve_knapsack(weights, values, 50);
+  std::cout << "value: " << -ga.best().fitness << "  proven best: " << best.value << "\n";
+}
+```
+
+It prints:
+
+```text
+value: 102  proven best: 102
+```
+
+The value is negated because lower is better. Seed 1 finds the best load here; other seeds can end below it. [docs/benchmarks.md](docs/benchmarks.md#yesno-problems) shows how often the best load is found. For a score of your own, see [the guide](docs/guide.md#yesno-problems).
 
 ## Install
 
@@ -125,6 +155,27 @@ It prints:
 ants: 45.06  optimum: 44.75  proven: True
 ```
 
+The van from [Pick a subset](#pick-a-subset):
+
+```python
+import ethorithm
+
+weights = [12, 7, 11, 8, 9, 6, 14, 3, 10, 5, 13, 4]  # kg
+values = [24, 13, 23, 15, 16, 11, 28, 5, 19, 9, 27, 7]
+ga = ethorithm.make("ga_binary")
+ga.initialize(ethorithm.knapsack_problem(weights, values, 50), seed=1)
+ga.step(100)
+
+exact = ethorithm.solve_knapsack(weights, values, 50)
+print(f"value: {-ga.best_fitness:.0f}  best possible: {exact.value:.0f}  proven: {exact.proven}")
+```
+
+It prints:
+
+```text
+value: 102  best possible: 102  proven: True
+```
+
 [python/README.md](python/README.md) shows how to use your own map or function, and how to read every agent's state as NumPy arrays.
 
 ## Build and test
@@ -152,10 +203,10 @@ sudo apt install -y clang lld
 
 ## More
 
-- [examples/](examples/): small programs to copy from: [a tour](examples/solve_tour.cpp), [your own function](examples/custom_function.cpp), [a street network](examples/street_network.cpp) and [the picture above](examples/draw_tour.cpp).
+- [examples/](examples/): small programs to copy from: [a tour](examples/solve_tour.cpp), [your own function](examples/custom_function.cpp), [a street network](examples/street_network.cpp), [packing a van](examples/pack_van.cpp) and [the picture above](examples/draw_tour.cpp).
 - [python/README.md](python/README.md): the Python package.
-- [docs/guide.md](docs/guide.md): observers, explain recording, road networks, exact solvers, bounds and WebAssembly.
-- [docs/benchmarks.md](docs/benchmarks.md): tour quality and time, and how to measure them.
+- [docs/guide.md](docs/guide.md): observers, explain recording, yes/no problems, road networks, exact solvers, bounds and WebAssembly.
+- [docs/benchmarks.md](docs/benchmarks.md): tour quality and time, how often `ga_binary` packs the best load, and how to measure them.
 - [CONTRIBUTING.md](CONTRIBUTING.md): how to contribute.
 
 ## License

@@ -65,6 +65,56 @@ It prints:
 
 An exception in your function stops the call and reaches you unchanged. NaN counts as the worst value.
 
+## Pick a subset
+
+Some problems are a row of yes/no choices. `knapsack_problem` is "pack the van": choice `i` puts parcel `i` in, and the van carries only so much. `solve_knapsack` finds the best load, for up to 64 parcels:
+
+```python
+import ethorithm
+
+weights = [12, 7, 11, 8, 9, 6, 14, 3, 10, 5, 13, 4]  # kg
+values = [24, 13, 23, 15, 16, 11, 28, 5, 19, 9, 27, 7]
+ga = ethorithm.make("ga_binary")
+ga.initialize(ethorithm.knapsack_problem(weights, values, 50), seed=1)
+ga.step(100)
+
+exact = ethorithm.solve_knapsack(weights, values, 50)
+print(f"value: {-ga.best_fitness:.0f}  best possible: {exact.value:.0f}  proven: {exact.proven}")
+```
+
+It prints:
+
+```text
+value: 102  best possible: 102  proven: True
+```
+
+Other seeds can end below the best load. By default every load over the limit counts as worthless, which leaves the search little to learn from when the limit is tight; pass `overweight="penalty"` there. `best_position` can then be overweight until a better load that fits is found.
+
+For your own score, use `BinaryProblem(n, score)`. The score gets a float64 array of `n` zeros and ones, and lower is better. This one asks for the cheapest 3 of 8 offers:
+
+```python
+import ethorithm
+import numpy as np
+
+prices = np.array([7, 3, 9, 4, 8, 2, 6, 5])
+
+def score(x):
+    return x @ prices + 100 * abs(x.sum() - 3)
+
+ga = ethorithm.make("ga_binary")
+ga.initialize(ethorithm.BinaryProblem(8, score), seed=1)
+ga.step(50)
+print(f"score {ga.best_fitness:.0f}, offers {np.flatnonzero(ga.best_position)}")
+```
+
+It prints:
+
+```text
+score 9, offers [1 3 5]
+```
+
+The [guide](https://github.com/ubaoner/ethorithm/blob/main/docs/guide.md#yesno-problems) says more about both.
+
 ## Algorithms
 
 `algorithms()` lists them, and `make(id).schema()` lists the parameters of one, with range and default.
@@ -74,6 +124,7 @@ An exception in your function stops the call and reaches you unchanged. NaN coun
 | `pso` | Particle Swarm Optimization | `ContinuousProblem` |
 | `ga` | Genetic Algorithm | `ContinuousProblem` |
 | `abc` | Artificial Bee Colony | `ContinuousProblem` |
+| `ga_binary` | Genetic Algorithm (yes/no) | `BinaryProblem` |
 | `aco` | Ant Colony Optimization | `GraphProblem` |
 | `mmas` | MAX-MIN Ant System | `GraphProblem` |
 | `nearest_untangle` | Nearest Neighbour + Local Search | `GraphProblem` |
@@ -100,9 +151,9 @@ A channel with data for each agent has shape `(agents, k)`, also when `k` is 1. 
 
 - The same seed gives the same result on the same build.
 - Wrong arguments raise `ValueError` or `TypeError`. Calling `step`, or reading the population or the best result, before `initialize` raises `RuntimeError`.
-- Stepping a graph problem and `solve_exact` let other Python threads run. An optimizer takes one call at a time; a second one raises `RuntimeError`.
+- Stepping a graph or van problem, `solve_exact` and `solve_knapsack` let other Python threads run. Stepping with your own Python function or score does not. An optimizer takes one call at a time; a second one raises `RuntimeError`.
 - A daemon thread that is busy in the library normally neither delays nor disturbs the end of the program. In rare cases, such as a finalizer that runs at that moment in Python before 3.14, it can still crash. To be safe, stop your threads and join them first.
-- Ctrl-C stops a long `step(n)` and `solve_exact`. A graph problem's run can go on afterwards as if nothing had happened; in a continuous one, an iteration may be left unfinished, as after an exception in your function.
+- Ctrl-C stops a long `step(n)` and `solve_exact`. A graph or van problem's run can go on afterwards as if nothing had happened; with your own function or score, an iteration may be left unfinished, as after an exception in it.
 
 ## License
 
