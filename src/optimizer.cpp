@@ -56,5 +56,6 @@ void OptimizerBase::abort_initialize() {
 
 template class Optimizer<ContinuousProblem>;
 template class Optimizer<GraphProblem>;
+template class Optimizer<BinaryProblem>;
 
 }  // namespace ethorithm

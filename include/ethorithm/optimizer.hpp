@@ -10,6 +10,7 @@
 #include "ethorithm/observer.hpp"
 #include "ethorithm/params.hpp"
 #include "ethorithm/population.hpp"
+#include "ethorithm/problems/binary_problem.hpp"
 #include "ethorithm/problems/continuous_problem.hpp"
 #include "ethorithm/problems/graph_problem.hpp"
 #include "ethorithm/rng.hpp"
@@ -114,9 +115,11 @@ class Optimizer : public OptimizerBase {
 
 extern template class Optimizer<ContinuousProblem>;
 extern template class Optimizer<GraphProblem>;
+extern template class Optimizer<BinaryProblem>;
 
 using ContinuousOptimizer = Optimizer<ContinuousProblem>;
 using GraphOptimizer = Optimizer<GraphProblem>;
+using BinaryOptimizer = Optimizer<BinaryProblem>;
 
 }  // namespace ethorithm
 

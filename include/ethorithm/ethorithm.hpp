@@ -12,6 +12,7 @@
 #include "ethorithm/problems/continuous_problem.hpp"
 #include "ethorithm/problems/benchmarks.hpp"
 #include "ethorithm/problems/graph_problem.hpp"
+#include "ethorithm/problems/binary_problem.hpp"
 #include "ethorithm/problems/tsp.hpp"
 #include "ethorithm/problems/tsplib.hpp"
 #include "ethorithm/problems/road_network.hpp"

@@ -24,6 +24,7 @@ add_library(ethorithm
   src/problems/continuous_problem.cpp
   src/problems/benchmarks.cpp
   src/problems/graph_problem.cpp
+  src/problems/binary_problem.cpp
   src/problems/tsp.cpp
   src/problems/tsplib.cpp
   src/problems/road_network.cpp
