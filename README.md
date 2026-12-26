@@ -104,7 +104,7 @@ With `FetchContent`:
 include(FetchContent)
 FetchContent_Declare(ethorithm
   GIT_REPOSITORY https://github.com/ubaoner/ethorithm.git
-  GIT_TAG v0.8.0)
+  GIT_TAG v0.9.0)
 FetchContent_MakeAvailable(ethorithm)
 target_link_libraries(my_app PRIVATE ethorithm::ethorithm)
 ```
@@ -121,7 +121,7 @@ cmake --build build-install && cmake --install build-install
 ```
 
 ```cmake
-find_package(ethorithm 0.8 REQUIRED)
+find_package(ethorithm 0.9 REQUIRED)
 target_link_libraries(my_app PRIVATE ethorithm::ethorithm)
 ```
 

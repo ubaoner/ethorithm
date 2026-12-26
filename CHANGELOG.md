@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.9.0
+
+- Add yes/no problems: `BinaryProblem` is a number of choices and a score to minimise, a new kind beside continuous and graph problems (`ProblemKind::Binary`). `make_binary` makes its optimizers.
+- Add the `ga_binary` optimizer (`Family::Evolutionary`): a genetic algorithm with one gene per choice. Its parameters are those of `ga` without `bits_per_dimension`, but `mutation_rate` defaults to 0.05; about 1 / number of choices is a good start. It always publishes the channels `chromosome`, `parents`, `crossover_point` and `mutated_bits`. A NaN score counts as infinity.
+- Add `knapsack_problem`, "pack the van" (0/1 knapsack), with whole-number weights and two rules for a load over the limit: worthless, or a penalty per unit. Under the first, a tight limit gives the search little to learn from.
+- Add `exact::solve_knapsack`: the best load, for at most 64 parcels, where the smaller of the limit and the total weight is at most 500,000. Beyond that it throws.
+- The Python package has them too: `BinaryProblem`, `make("ga_binary")`, `knapsack_problem`, `solve_knapsack` and its result `ExactLoad`.
+- Add a benchmark, `bench/knapsack_quality.cpp`, with results in `docs/benchmarks.md`, and the example `examples/pack_van.cpp`.
+- `ga` now shares its operators with `ga_binary` through the internal `detail::BitBreeding`. Its results are unchanged, and a test now pins them.
+- A `switch` over `ProblemKind` without a `default` may now warn about the new value.
+
 ## 0.8.0
 
 - **Breaking:** The built-in optimizers, `Aco`, `Mmas`, `Pso`, `Ga`, `Abc` and `NearestUntangle`, are `final`: a class that derives from one of them no longer compiles. To write your own optimizer, derive from `ContinuousOptimizer` or `GraphOptimizer`.
