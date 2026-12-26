@@ -152,14 +152,15 @@ std::size_t as_index(py::handle value, const std::string& what) {
   return static_cast<std::size_t>(std::min(as_unsigned(value, what), largest));
 }
 
-// The items of any sequence or array with one dimension or more.
+// The items of anything one can iterate over. What the caller's own iterator raises comes out unchanged.
 py::list as_list(py::handle value, const std::string& what) {
-  try {
-    return call_python(py::type::of(py::list()), value);
-  } catch (py::error_already_set& error) {
-    if (!error.matches(PyExc_TypeError)) throw;
-    raise_from(error, PyExc_TypeError, what + " must be a sequence, not " + type_name(value));
+  const auto items = py::reinterpret_steal<py::object>(or_park([value] { return PyObject_GetIter(value.ptr()); }));
+  if (!items) {
+    py::error_already_set error;
+    if (!error.matches(PyExc_TypeError)) throw error;
+    raise_from(error, PyExc_TypeError, what + " must be a sequence or other iterable, not " + type_name(value));
   }
+  return call_python(py::type::of(py::list()), items);
 }
 
 double as_double(py::handle value, const std::string& what) {

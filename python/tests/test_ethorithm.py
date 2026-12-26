@@ -1014,6 +1014,25 @@ def test_breeding_checks_its_arguments(problem):
     assert bred_state(optimizer) == bred_state(untouched)
 
 
+def test_breeding_takes_iterators_and_passes_on_their_errors():
+    optimizer, other = ready("ga_binary"), ready("ga_binary")
+    optimizer.breed_from(iter([1, 2]), True, (iter(child) for child in [(3, 4, 5)]))
+    other.breed_from([1, 2], True, [(3, 4, 5)])
+    before = bred_state(optimizer)
+    assert before == bred_state(other)
+
+    def broken(error):
+        yield 1
+        raise error
+
+    for error in (TypeError("my own mistake"), KeyError("lost")):
+        for arguments in ((broken(error),), ([1, 2], False, broken(error)), ([1, 2], False, [broken(error)])):
+            with pytest.raises(type(error)) as caught:
+                optimizer.breed_from(*arguments)
+            assert caught.value is error
+    assert bred_state(optimizer) == before
+
+
 def test_breeding_needs_an_initialized_ga_binary():
     optimizer = ethorithm.make("ga_binary")
     with pytest.raises(RuntimeError, match="initialize"):

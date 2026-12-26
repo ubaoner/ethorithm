@@ -177,15 +177,21 @@ class Optimizer:
     ) -> None:
         """Only "ga_binary": breed the next generation from the individuals you pick, in place of step().
 
-        picks: rows of population(), at least two different ones; repeats are ignored. Every child has two different
-        picks as parents, is cut at a random point, and then mutates at mutation_rate. crossover_rate, tournament_size
-        and elitism do not apply.
+        picks: rows of population(), at least two different ones; repeats are ignored. Apart from the
+        children made by hand, every child has two different picks as parents, is cut at a random point, and then
+        mutates at mutation_rate. crossover_rate, tournament_size and elitism do not apply.
 
         keep_picks: the picks go into the new generation unchanged, first and in the given order, with the role "elite".
-        They must leave at least one place free.
 
         children: children made by hand, as (parent_a, parent_b, cut), or an integer array of shape (k, 3). They are
         what child_of() returns, take the next places and do not mutate. Their parents can be any individuals.
+
+        Kept picks alone must leave at least one place free; together with children they may fill the population
+        exactly, but not exceed it.
+
+        ValueError: fewer than two different picks, a row or cut out of range, a child that is not three numbers, or
+        kept picks and children that break the rule above. TypeError: an argument of the wrong type, or another
+        algorithm than "ga_binary".
 
         If it raises, also when the score does, the population, the best result, iteration and the random numbers to
         come are as they were before the call. The interpreter lock is released as in step().
