@@ -17,7 +17,7 @@ struct ExactLoad {
   std::vector<std::uint8_t> picks;  // one entry per parcel: 1 taken, 0 left behind
   double value = 0.0;
   std::int64_t weight = 0;
-  bool proven = false;  // no legal load is worth more; always true in a result of solve_knapsack
+  bool proven = false;  // no legal load is worth more, as summed in double; always true from solve_knapsack
 };
 
 // The most valuable load within the limit (dynamic programming over weight). Deterministic.
