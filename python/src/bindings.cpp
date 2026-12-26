@@ -698,7 +698,8 @@ class PyOptimizer {
     explicit Use(PyOptimizer& optimizer) : busy_(optimizer.busy_) {
       if (busy_.exchange(true)) {
         throw std::runtime_error(
-            "optimizer: already in use by a call that has not finished, in another thread or around the objective");
+            "optimizer: already in use by a call that has not finished, in another thread or around the objective or "
+            "score");
       }
     }
     ~Use() { busy_ = false; }
@@ -737,7 +738,7 @@ class PyOptimizer {
     try {
       optimizer.initialize(problem, params, seed);
     } catch (...) {
-      // A bad parameter is found before anything changes, and an earlier run stays as it was.
+      // An unknown parameter or one out of range is found before anything changes, and an earlier run stays as it was.
       if (optimizer.initialized()) problem_ = std::move(previous);
       else problem_ = py::object();
       throw;
