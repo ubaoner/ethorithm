@@ -81,8 +81,9 @@ int main() {
   const std::vector<std::int64_t> weights = {12, 7, 11, 8, 9, 6, 14, 3, 10, 5, 13, 4};  // kg
   const std::vector<double> values = {24, 13, 23, 15, 16, 11, 28, 5, 19, 9, 27, 7};
   ethorithm::GaBinary ga;
-  ga.initialize(ethorithm::knapsack_problem(weights, values, 50), {}, 1);  // the van carries 50 kg
-  for (int generation = 0; generation < 100; ++generation) ga.step();
+  const auto params = ethorithm::Params().set("mutation_rate", 1.0 / 12);    // about 1 / number of parcels
+  ga.initialize(ethorithm::knapsack_problem(weights, values, 50), params, 1);  // the van carries 50 kg
+  for (int generation = 0; generation < 200; ++generation) ga.step();
   const auto best = ethorithm::exact::solve_knapsack(weights, values, 50);
   std::cout << "value: " << -ga.best().fitness << "  proven best: " << best.value << "\n";
 }
@@ -94,7 +95,7 @@ It prints:
 value: 102  proven best: 102
 ```
 
-The value is negated because lower is better. Seed 1 finds the best load here; other seeds can end below it. [docs/benchmarks.md](docs/benchmarks.md#yesno-problems) shows how often the best load is found. For a score of your own, see [the guide](docs/guide.md#yesno-problems).
+The value is negated because lower is better. This run finds the best load. Another van or seed can end below it, and the exact solver tells you. [docs/benchmarks.md](docs/benchmarks.md#yesno-problems) shows how often the best load is found on random vans. For a score of your own, see [the guide](docs/guide.md#yesno-problems).
 
 ## Install
 
@@ -163,8 +164,9 @@ import ethorithm
 weights = [12, 7, 11, 8, 9, 6, 14, 3, 10, 5, 13, 4]  # kg
 values = [24, 13, 23, 15, 16, 11, 28, 5, 19, 9, 27, 7]
 ga = ethorithm.make("ga_binary")
-ga.initialize(ethorithm.knapsack_problem(weights, values, 50), seed=1)
-ga.step(100)
+problem = ethorithm.knapsack_problem(weights, values, 50)  # the van carries 50 kg
+ga.initialize(problem, seed=1, mutation_rate=1 / 12)  # about 1 / number of parcels
+ga.step(200)
 
 exact = ethorithm.solve_knapsack(weights, values, 50)
 print(f"value: {-ga.best_fitness:.0f}  best possible: {exact.value:.0f}  proven: {exact.proven}")

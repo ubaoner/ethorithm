@@ -75,8 +75,9 @@ import ethorithm
 weights = [12, 7, 11, 8, 9, 6, 14, 3, 10, 5, 13, 4]  # kg
 values = [24, 13, 23, 15, 16, 11, 28, 5, 19, 9, 27, 7]
 ga = ethorithm.make("ga_binary")
-ga.initialize(ethorithm.knapsack_problem(weights, values, 50), seed=1)
-ga.step(100)
+problem = ethorithm.knapsack_problem(weights, values, 50)  # the van carries 50 kg
+ga.initialize(problem, seed=1, mutation_rate=1 / 12)  # about 1 / number of parcels
+ga.step(200)
 
 exact = ethorithm.solve_knapsack(weights, values, 50)
 print(f"value: {-ga.best_fitness:.0f}  best possible: {exact.value:.0f}  proven: {exact.proven}")
@@ -88,7 +89,7 @@ It prints:
 value: 102  best possible: 102  proven: True
 ```
 
-Other seeds can end below the best load. By default every load over the limit counts as worthless, which leaves the search little to learn from when the limit is tight; pass `overweight="penalty"` there. `best_position` can then be overweight until a better load that fits is found.
+Another van or seed can end below the best load, and `solve_knapsack` tells you. By default every load over the limit counts as worthless, which leaves the search little to learn from when the limit is tight; pass `overweight="penalty"` there. `best_position` can then be overweight until a better load that fits is found.
 
 For your own score, use `BinaryProblem(n, score)`. The score gets a float64 array of `n` zeros and ones, and lower is better. This one asks for the cheapest 3 of 8 offers:
 
