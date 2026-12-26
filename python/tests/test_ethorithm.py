@@ -852,7 +852,12 @@ def test_one_optimizer_takes_the_van_and_a_python_score():
 
 def refused_while_stepping(optimizer, steps):
     """Step in a thread, and count the calls another thread got in meanwhile: none, if step() keeps the lock."""
-    worker = threading.Thread(target=optimizer.step, args=(steps,))
+    return refused_during(optimizer, lambda: optimizer.step(steps))
+
+
+def refused_during(optimizer, work):
+    """Do the work in a thread, and count the calls that find the optimizer in use meanwhile."""
+    worker = threading.Thread(target=work)
     refused = 0
     worker.start()
     while worker.is_alive():
@@ -907,6 +912,179 @@ def test_van_after_a_score_that_raised_in_initialize():
     optimizer.initialize(ethorithm.knapsack_problem(*VAN), 1, population_size=1000)
     assert refused_while_stepping(optimizer, 2000) > 0
     assert optimizer.iteration == 2000
+
+
+# ---- Breeding from chosen parents ----
+
+
+def bred_state(optimizer):
+    """Everything a caller can see of a run, in a form that compares with ==."""
+    population = optimizer.population()
+    channels = {name: channel.tolist() for name, channel in population["channels"].items()}
+    best = optimizer.best_fitness, optimizer.best_position.tolist()
+    return optimizer.iteration, best, population["fitness"].tolist(), population["roles"].tolist(), channels
+
+
+def breeding_problems():
+    return [ethorithm.BinaryProblem(12, count), ethorithm.knapsack_problem(*VAN)]
+
+
+@pytest.mark.parametrize("problem", breeding_problems(), ids=["score", "van"])
+@pytest.mark.parametrize("sequence", [list, tuple, np.array])
+def test_breed_from(problem, sequence):
+    optimizer = ethorithm.make("ga_binary")
+    optimizer.initialize(problem, 1)
+    before = optimizer.population()["positions"]
+    by_hand = optimizer.child_of(20, 31, 7)
+    assert (by_hand.shape, by_hand.dtype) == ((12,), np.float64)
+    np.testing.assert_array_equal(by_hand, np.concatenate([before[20, :7], before[31, 7:]]))
+    np.testing.assert_array_equal(optimizer.child_of(np.int64(20), 31, 0), before[20])
+
+    optimizer.breed_from(sequence([9, 2, 9]), keep_picks=True, children=sequence([(20, 31, 7)]))
+    assert optimizer.iteration == 1
+    after = optimizer.population()
+    np.testing.assert_array_equal(after["positions"][:3], [before[9], before[2], by_hand])
+    assert after["roles"].tolist() == ["elite"] * 2 + ["offspring"] * 38
+    parents = after["channels"]["parents"].astype(int)
+    assert parents[:3].tolist() == [[9, 9], [2, 2], [20, 31]]
+    assert {tuple(pair) for pair in parents[3:].tolist()} == {(2, 9), (9, 2)}
+    assert after["channels"]["crossover_point"][2, 0] == 7
+    assert after["fitness"].min() >= optimizer.best_fitness
+
+    optimizer.breed_from(sequence([0, 1]))
+    assert "elite" not in optimizer.population()["roles"]
+    optimizer.step(2)
+    assert optimizer.iteration == 4
+
+
+def test_breeding_repeats_with_the_same_seed():
+    def run(seed):
+        optimizer = ethorithm.make("ga_binary")
+        optimizer.initialize(ethorithm.knapsack_problem(*VAN), seed)
+        optimizer.breed_from([1, 2, 3], True, [(4, 5, 6)])
+        optimizer.step()
+        return bred_state(optimizer)
+
+    assert run(1) == run(1)
+    assert run(1) != run(2)
+
+
+@pytest.mark.parametrize("problem", breeding_problems(), ids=["score", "van"])
+def test_breeding_checks_its_arguments(problem):
+    optimizer = ethorithm.make("ga_binary")
+    optimizer.initialize(problem, 1)
+    before = bred_state(optimizer)
+    for arguments, error, message in [
+        (([],), ValueError, "^picks"),
+        (([3, 3],), ValueError, "^picks"),
+        (([3, 40],), ValueError, "^picks"),
+        (([3, -1],), ValueError, r"^picks\[1\]"),
+        (([3, 2**64 - 1],), ValueError, "^picks"),
+        (([3, 1.0],), TypeError, r"^picks\[1\]"),
+        ((3,), TypeError, "^picks"),
+        ((np.array([True, False]),), TypeError, r"^picks\[0\]"),
+        ((range(40), True), ValueError, "^keep_picks"),
+        (([0, 1], 1), TypeError, "^keep_picks"),
+        (([0, 1], False, 3), TypeError, "^children"),
+        (([0, 1], False, [3]), TypeError, r"^children\[0\]"),
+        (([0, 1], False, (3, 4, 5)), TypeError, r"^children\[0\]"),
+        (([0, 1], False, [(3, 4)]), ValueError, r"^children\[0\]"),
+        (([0, 1], False, [(3, 4, 5.0)]), TypeError, r"^children\[0\]: cut"),
+        (([0, 1], False, [(3, 4, 12)]), ValueError, "^children: .*cut"),
+        (([0, 1], False, [(3, 40, 1)]), ValueError, "^children: .*parent_b"),
+        (([0, 1], True, [(3, 4, 5)] * 39), ValueError, "^children"),
+    ]:
+        with pytest.raises(error, match=message):
+            optimizer.breed_from(*arguments)
+    for arguments, error, message in [
+        ((40, 0, 1), ValueError, "^parent_a"),
+        ((0, 40, 1), ValueError, "^parent_b"),
+        ((0, 1, 12), ValueError, "^cut"),
+        ((0, 1, -1), ValueError, "^cut"),
+        ((0, 1, 1.5), TypeError, "^cut"),
+    ]:
+        with pytest.raises(error, match=message):
+            optimizer.child_of(*arguments)
+    assert bred_state(optimizer) == before
+
+    untouched = ethorithm.make("ga_binary")
+    untouched.initialize(problem, 1)
+    for run in (optimizer, untouched):
+        run.breed_from([0, 1])
+    assert bred_state(optimizer) == bred_state(untouched)
+
+
+def test_breeding_needs_an_initialized_ga_binary():
+    optimizer = ethorithm.make("ga_binary")
+    with pytest.raises(RuntimeError, match="initialize"):
+        optimizer.breed_from([0, 1])
+    with pytest.raises(RuntimeError, match="initialize"):
+        optimizer.child_of(0, 1, 0)
+    for algorithm in ("ga", "aco"):
+        with pytest.raises(TypeError, match="ga_binary"):
+            ready(algorithm).breed_from([0, 1])
+        with pytest.raises(TypeError, match="ga_binary"):
+            ready(algorithm).child_of(0, 1, 0)
+
+
+@pytest.mark.parametrize("error", [OSError, KeyboardInterrupt])
+def test_score_error_while_breeding_changes_nothing(error):
+    calls, fail_at = 0, 60
+
+    def sometimes(x):
+        nonlocal calls
+        calls += 1
+        if calls == fail_at:
+            raise error("sensor lost")
+        return count(x)
+
+    optimizer, untouched = ethorithm.make("ga_binary"), ethorithm.make("ga_binary")
+    optimizer.initialize(ethorithm.BinaryProblem(12, sometimes), 1)
+    untouched.initialize(ethorithm.BinaryProblem(12, count), 1)
+    with pytest.raises(error, match="sensor lost"):
+        optimizer.breed_from([1, 2, 3], keep_picks=True)
+    assert calls == 60
+    assert bred_state(optimizer) == bred_state(untouched)
+    for run in (optimizer, untouched):
+        run.breed_from([1, 2, 3], keep_picks=True)
+        run.step()
+    assert bred_state(optimizer) == bred_state(untouched)
+
+
+def test_score_cannot_breed_with_its_own_optimizer():
+    optimizer = ethorithm.make("ga_binary")
+    refused = 0
+
+    def meddle(x):
+        nonlocal refused
+        for call in (lambda: optimizer.breed_from([0, 1]), lambda: optimizer.child_of(0, 1, 1)):
+            with pytest.raises(RuntimeError, match="in use"):
+                call()
+            refused += 1
+        return count(x)
+
+    optimizer.initialize(ethorithm.BinaryProblem(12, meddle), 1)
+    optimizer.breed_from([0, 1])
+    assert refused == 2 * 80
+
+
+def test_breeding_keeps_the_lock_only_for_a_python_score():
+    # Another thread gets a call in while breed_from() runs only if the lock is free.
+    weights = np.arange(1, 5001)
+    van, scored = ethorithm.make("ga_binary"), ethorithm.make("ga_binary")
+    van.initialize(ethorithm.knapsack_problem(weights, weights, 1000), 1, population_size=1000)
+    scored.initialize(ethorithm.BinaryProblem(12, count), 1)
+    # After a rejected van, the run still has its Python score. Called without the lock, it would crash the interpreter.
+    with pytest.raises(ValueError, match="nonsense"):
+        scored.initialize(ethorithm.knapsack_problem(*VAN), 1, nonsense=1)
+    scored.breed_from([0, 1])
+
+    def breed():
+        for _ in range(10):
+            van.breed_from([0, 1])
+
+    assert refused_during(van, breed) > 0
+    assert van.iteration == 10
 
 
 def van_run(optimizer):

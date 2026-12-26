@@ -1,5 +1,5 @@
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Any, Literal, NoReturn, SupportsFloat, SupportsIndex, TypedDict
 
@@ -166,6 +166,33 @@ class Optimizer:
         knapsack_problem(), but not for continuous problems or a BinaryProblem with a Python score. Ctrl-C works between
         iterations. If the objective or score raises, or Ctrl-C arrives inside it, the iteration is left unfinished: the
         optimizer still works, but the run no longer matches one with the same seed.
+        """
+    def breed_from(
+        self,
+        picks: Iterable[SupportsIndex],
+        keep_picks: bool = False,
+        children: Iterable[Iterable[SupportsIndex]] = (),
+    ) -> None:
+        """Only "ga_binary": breed the next generation from the individuals you pick, in place of step().
+
+        picks: rows of population(), at least two different ones; repeats are ignored. Every child has two different
+        picks as parents, is cut at a random point, and then mutates at mutation_rate. crossover_rate, tournament_size
+        and elitism do not apply.
+
+        keep_picks: the picks go into the new generation unchanged, first and in the given order, with the role "elite".
+        They must leave at least one place free.
+
+        children: children made by hand, as (parent_a, parent_b, cut), or an integer array of shape (k, 3). They are
+        what child_of() returns, take the next places and do not mutate. Their parents can be any individuals.
+
+        If it raises, also when the score does, the population, the best result, iteration and the random numbers to
+        come are as they were before the call. The interpreter lock is released as in step().
+        """
+    def child_of(self, parent_a: SupportsIndex, parent_b: SupportsIndex, cut: SupportsIndex) -> NDArray[np.float64]:
+        """Only "ga_binary": the child of two rows of population(), without mutation: 0.0 and 1.0, shape (n,).
+
+        cut, from 0 to n - 1, is what the channel "crossover_point" shows: the first choice taken from parent_b. All
+        before it come from parent_a; 0 copies parent_a. Changes nothing, not even the random numbers to come.
         """
     def set_explain(self, on: bool) -> None:
         """Record the numbers behind each step, in channels named explain_*. Never changes the results."""

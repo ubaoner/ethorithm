@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstdint>
 #include <exception>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <sstream>
@@ -143,6 +144,22 @@ std::uint64_t as_unsigned(py::handle value, const std::string& what) {
     raise_from(error, PyExc_ValueError, what + " must be between 0 and 2**64 - 1");
   }
   return number;
+}
+
+// A number that is too large for std::size_t must not wrap around into an allowed one.
+std::size_t as_index(py::handle value, const std::string& what) {
+  constexpr std::uint64_t largest = std::numeric_limits<std::size_t>::max();
+  return static_cast<std::size_t>(std::min(as_unsigned(value, what), largest));
+}
+
+// The items of any sequence or array with one dimension or more.
+py::list as_list(py::handle value, const std::string& what) {
+  try {
+    return call_python(py::type::of(py::list()), value);
+  } catch (py::error_already_set& error) {
+    if (!error.matches(PyExc_TypeError)) throw;
+    raise_from(error, PyExc_TypeError, what + " must be a sequence, not " + type_name(value));
+  }
 }
 
 double as_double(py::handle value, const std::string& what) {
@@ -545,10 +562,47 @@ class PyOptimizer {
     }
   }
 
-  void set_explain(py::handle on) {
-    if (!PyBool_Check(on.ptr())) throw py::type_error("on must be a bool, not " + type_name(on));
+  void breed_from(py::handle picks, py::handle keep_picks, py::handle children) {
+    std::vector<std::size_t> rows;
+    for (const py::handle pick : as_list(picks, "picks")) {
+      rows.push_back(as_index(pick, "picks[" + std::to_string(rows.size()) + "]"));
+    }
+    const bool keep = as_bool(keep_picks, "keep_picks");
+    std::vector<et::HandMadeChild> by_hand;
+    for (const py::handle child : as_list(children, "children")) {
+      const std::string what = "children[" + std::to_string(by_hand.size()) + "]";
+      const py::list numbers = as_list(child, what);
+      if (numbers.size() != 3) {
+        throw py::value_error(what + " must be (parent_a, parent_b, cut), not " + std::to_string(numbers.size()) +
+                              " numbers");
+      }
+      by_hand.push_back({as_index(numbers[0], what + ": parent_a"), as_index(numbers[1], what + ": parent_b"),
+                         as_index(numbers[2], what + ": cut")});
+    }
     const Use use(*this);
-    base().set_explain(on.ptr() == Py_True);
+    et::GaBinary& run = breeder("breed_from");
+    // No check for Ctrl-C afterwards: by then the new generation is there, and an exception would deny it.
+    if (calls_python_) {
+      run.breed_from(rows, keep, by_hand);
+    } else {
+      const Unlocked unlocked;
+      run.breed_from(rows, keep, by_hand);
+    }
+  }
+
+  py::array child_of(py::handle parent_a, py::handle parent_b, py::handle cut) {
+    const std::size_t a = as_index(parent_a, "parent_a");
+    const std::size_t b = as_index(parent_b, "parent_b");
+    const std::size_t at = as_index(cut, "cut");
+    const Use use(*this);
+    const et::BinaryProblem::Choices child = breeder("child_of").child_of(a, b, at);
+    return to_array(std::vector<double>(child.begin(), child.end()), {child.size()});
+  }
+
+  void set_explain(py::handle on) {
+    const bool record = as_bool(on, "on");
+    const Use use(*this);
+    base().set_explain(record);
   }
 
   py::list schema() const {
@@ -654,6 +708,19 @@ class PyOptimizer {
    private:
     std::atomic<bool>& busy_;
   };
+
+  static bool as_bool(py::handle value, const std::string& what) {
+    if (!PyBool_Check(value.ptr())) throw py::type_error(what + " must be a bool, not " + type_name(value));
+    return value.ptr() == Py_True;
+  }
+
+  // The optimizer whose parents one can choose.
+  et::GaBinary& breeder(const std::string& call) const {
+    auto* ga = dynamic_cast<et::GaBinary*>(binary_.get());
+    if (ga == nullptr) throw py::type_error("optimizer: " + call + "() needs 'ga_binary', not '" + id_ + "'");
+    if (!ga->initialized()) throw std::logic_error("optimizer: " + call + "() called before initialize()");
+    return *ga;
+  }
 
   et::OptimizerBase& base() const {
     if (continuous_) return *continuous_;
@@ -794,6 +861,11 @@ PYBIND11_MODULE(_core, m) {
       .def("initialize", method(&PyOptimizer::initialize), py::arg("problem"), py::arg("seed"),
            "Start a new run. schema() lists the parameters.")
       .def("step", method(&PyOptimizer::step), py::arg("n") = 1, "Run n iterations.")
+      .def("breed_from", method(&PyOptimizer::breed_from), py::arg("picks"), py::arg("keep_picks") = false,
+           py::arg("children") = py::tuple(),
+           "ga_binary only: breed the next generation from the individuals you pick, in place of a step.")
+      .def("child_of", method(&PyOptimizer::child_of), py::arg("parent_a"), py::arg("parent_b"), py::arg("cut"),
+           "ga_binary only: the child of two individuals, cut before choice `cut`. Changes nothing.")
       .def("set_explain", method(&PyOptimizer::set_explain), py::arg("on"),
            "Record the numbers behind each step, in channels named explain_*.")
       .def("schema", method(&PyOptimizer::schema), "The parameters: name, type, min, max, default and description.")
