@@ -96,6 +96,7 @@ TEST(GaBinary, OneGenePerChoice) {
   for (int i = 0; i < 3; ++i) ga.step();
   check();
   ga.set_explain(true);
+  ga.step();
   check();
 }
 

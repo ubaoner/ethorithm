@@ -131,3 +131,13 @@ TEST(Knapsack, BadInput) {
   // The ends of the ranges are still accepted.
   EXPECT_NO_THROW(knapsack_problem({0, MAX_PARCEL_WEIGHT}, {0.0, huge}, 0));
 }
+
+// The most parcels of the largest weight: their sum needs far more than 32 bits and must still be exact.
+TEST(Knapsack, LargestVanSumsExactly) {
+  const std::vector<std::int64_t> weights(BinaryProblem::MAX_SIZE, MAX_PARCEL_WEIGHT);
+  const std::vector<double> values(BinaryProblem::MAX_SIZE, 1.0);
+  const std::int64_t total = static_cast<std::int64_t>(BinaryProblem::MAX_SIZE) * MAX_PARCEL_WEIGHT;
+  const BinaryProblem::Choices all(BinaryProblem::MAX_SIZE, 1);
+  EXPECT_EQ(knapsack_problem(weights, values, total).evaluate(all), -static_cast<double>(BinaryProblem::MAX_SIZE));
+  EXPECT_EQ(knapsack_problem(weights, values, total - 1).evaluate(all), 1.0);  // one unit over
+}
