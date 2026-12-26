@@ -30,6 +30,7 @@ MMAS = "src/algorithms/mmas.cpp"
 PSO = "src/algorithms/pso.cpp"
 BREEDING = "src/detail/bit_breeding.cpp"
 ABC = "src/algorithms/abc.cpp"
+GA_BINARY = "src/algorithms/ga_binary.cpp"
 
 # (name, file, text, replacement). The text is part of one line and must be in the file exactly once.
 ALTERATIONS = (
@@ -60,6 +61,14 @@ ALTERATIONS = (
      "std::copy(second + cut, second + bits_, child + cut);", "std::copy(first + cut, first + bits_, child + cut);"),
     ("ga elites are the worst", BREEDING,
      "next_roles_[order[k]] = ELITE;", "next_roles_[order[count_ - 1 - k]] = ELITE;"),
+    ("ga_binary lets NaN through", GA_BINARY,
+     "if (std::isnan(fitness)) fitness =", "if (false) fitness ="),
+    ("ga_binary keeps the worst as best", GA_BINARY,
+     "|| fitness < best_.fitness", "|| fitness > best_.fitness"),
+    ("breeding cuts a single choice", BREEDING,
+     "if (bits_ > 1 && next_roles_", "if (next_roles_"),
+    ("breeding hides the flipped bits", BREEDING,
+     "mutated_[k] = 1;", "mutated_[k] = 0;"),
     ("abc partner may be the source itself", ABC,
      "if (partner >= source) ++partner;", "if (partner > source) ++partner;"),
     ("abc scout comes one failure early", ABC,

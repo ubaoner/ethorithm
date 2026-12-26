@@ -11,6 +11,7 @@
 #include "ethorithm/algorithms/abc.hpp"
 #include "ethorithm/algorithms/aco.hpp"
 #include "ethorithm/algorithms/ga.hpp"
+#include "ethorithm/algorithms/ga_binary.hpp"
 #include "ethorithm/algorithms/mmas.hpp"
 #include "ethorithm/algorithms/nearest_untangle.hpp"
 #include "ethorithm/algorithms/pso.hpp"
@@ -56,6 +57,7 @@ constexpr bool cannot_be_sliced() {
 static_assert(cannot_be_sliced<OptimizerBase, Aco>());
 static_assert(cannot_be_sliced<ContinuousOptimizer, Pso>());
 static_assert(cannot_be_sliced<GraphOptimizer, Aco>());
+static_assert(cannot_be_sliced<BinaryOptimizer, GaBinary>());
 static_assert(cannot_be_sliced<detail::AntColony, Aco>());
 static_assert(cannot_be_sliced<detail::AntColony, Mmas>());
 
@@ -67,6 +69,7 @@ constexpr bool copies_and_moves() {
 static_assert(copies_and_moves<Abc>());
 static_assert(copies_and_moves<Aco>());
 static_assert(copies_and_moves<Ga>());
+static_assert(copies_and_moves<GaBinary>());
 static_assert(copies_and_moves<Mmas>());
 static_assert(copies_and_moves<NearestUntangle>());
 static_assert(copies_and_moves<Pso>());
@@ -77,6 +80,7 @@ static_assert(std::is_nothrow_move_constructible_v<Mmas> && std::is_nothrow_move
 static_assert(std::is_final_v<Abc>);
 static_assert(std::is_final_v<Aco>);
 static_assert(std::is_final_v<Ga>);
+static_assert(std::is_final_v<GaBinary>);
 static_assert(std::is_final_v<Mmas>);
 static_assert(std::is_final_v<NearestUntangle>);
 static_assert(std::is_final_v<Pso>);

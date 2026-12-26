@@ -43,6 +43,7 @@ add_library(ethorithm
   src/algorithms/nearest_untangle.cpp
   src/algorithms/mmas.cpp
   src/algorithms/ga.cpp
+  src/algorithms/ga_binary.cpp
   src/algorithms/abc.cpp
   src/registry.cpp
 )

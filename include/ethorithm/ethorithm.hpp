@@ -25,6 +25,7 @@
 #include "ethorithm/algorithms/nearest_untangle.hpp"
 #include "ethorithm/algorithms/mmas.hpp"
 #include "ethorithm/algorithms/ga.hpp"
+#include "ethorithm/algorithms/ga_binary.hpp"
 #include "ethorithm/algorithms/abc.hpp"
 
 #endif  // ETHORITHM_ETHORITHM_HPP
