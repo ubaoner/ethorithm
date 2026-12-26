@@ -13,6 +13,7 @@ from ._core import (
     Optimizer,
     __version__,
     algorithms,
+    knapsack_problem,
     make,
     random_tour,
 )
@@ -20,15 +21,18 @@ from ._core import (
 __all__ = [
     "BinaryProblem",
     "ContinuousProblem",
+    "ExactLoad",
     "ExactResult",
     "GraphProblem",
     "Optimizer",
     "__version__",
     "algorithms",
+    "knapsack_problem",
     "load_tsplib",
     "make",
     "random_tour",
     "solve_exact",
+    "solve_knapsack",
 ]
 
 
@@ -38,6 +42,16 @@ class ExactResult:
 
     tour: numpy.ndarray
     length: float
+    proven: bool
+
+
+@dataclass(frozen=True, eq=False)
+class ExactLoad:
+    """The most valuable load of a van, its value and weight, and whether no load within the limit is worth more."""
+
+    picks: numpy.ndarray
+    value: float
+    weight: int
     proven: bool
 
 
@@ -63,3 +77,11 @@ def solve_exact(problem, max_seconds=10.0):
     If the time runs out, the result is the best tour so far, with proven False.
     """
     return ExactResult(*_core.solve_exact(problem, max_seconds))
+
+
+def solve_knapsack(weights, values, limit):
+    """The most valuable load within the limit, for at most 64 parcels. Weights and the limit are whole numbers.
+
+    The smaller of the limit and the total weight must be at most 500000; it is never approximated.
+    """
+    return ExactLoad(*_core.solve_knapsack(weights, values, limit))

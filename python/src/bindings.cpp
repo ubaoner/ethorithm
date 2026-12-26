@@ -172,6 +172,16 @@ double as_double(py::handle value, const std::string& what) {
   return number;
 }
 
+// A double as a whole number. The range is checked before the cast, which is undefined for what does not fit; up to
+// 2**53, a double holds every whole number. `wants` says what the argument must be.
+std::int64_t as_whole(double number, const std::string& wants) {
+  if (std::trunc(number) != number) {  // also true for NaN
+    throw py::value_error(wants + "; for fractions, use a smaller unit");
+  }
+  if (std::abs(number) > 9007199254740992.0) throw py::value_error(wants + " between -2**53 and 2**53");
+  return static_cast<std::int64_t>(number);
+}
+
 using DoubleArray = py::array_t<double, py::array::c_style | py::array::forcecast>;
 
 // Any real, finite array in any memory layout, as contiguous row-major doubles.
@@ -392,6 +402,56 @@ class PyBinaryProblem {
   et::BinaryProblem problem_;
   bool calls_python_;
 };
+
+// ---- The van ----
+
+// The arguments knapsack_problem() and solve_knapsack() share. The library checks signs and lengths.
+struct Van {
+  std::vector<std::int64_t> weights;
+  std::vector<double> values;
+  std::int64_t limit;
+};
+
+Van as_van(py::handle weights, py::handle values, py::handle limit) {
+  Van van;
+  for (const double weight : as_vector(weights, "weights")) {
+    van.weights.push_back(as_whole(weight, "weights must be whole numbers"));
+  }
+  van.values = as_vector(values, "values");
+  van.limit = as_whole(as_double(limit, "limit"), "limit must be a whole number");
+  return van;
+}
+
+std::unique_ptr<PyBinaryProblem> knapsack_problem(py::handle weights, py::handle values, py::handle limit,
+                                                  py::handle overweight, py::handle penalty) {
+  Van van = as_van(weights, values, limit);
+  const std::string rule_name = as_text(overweight, "overweight");
+  if (rule_name != "worthless" && rule_name != "penalty") {
+    throw py::value_error("overweight must be 'worthless' or 'penalty', not '" + rule_name + "'");
+  }
+  const et::Overweight rule = rule_name == "penalty" ? et::Overweight::PenaltyPerUnit : et::Overweight::Worthless;
+  std::optional<double> per_unit;
+  if (!penalty.is_none()) {
+    // The library would refuse this too, but in the words of C++.
+    if (rule_name != "penalty") throw py::value_error("penalty is only used with overweight='penalty'");
+    per_unit = as_double(penalty, "penalty");
+  }
+  return std::make_unique<PyBinaryProblem>(
+      et::knapsack_problem(std::move(van.weights), std::move(van.values), van.limit, rule, per_unit));
+}
+
+// Returns (picks, value, weight, proven).
+py::tuple solve_knapsack(py::handle weights, py::handle values, py::handle limit) {
+  const Van van = as_van(weights, values, limit);
+  et::exact::ExactLoad load;
+  {
+    const Unlocked unlocked;
+    load = et::exact::solve_knapsack(van.weights, van.values, van.limit);
+  }
+  // Zeros and ones as float64, like best_position.
+  const std::vector<double> picks(load.picks.begin(), load.picks.end());
+  return py::make_tuple(to_array(picks, {picks.size()}), load.value, load.weight, load.proven);
+}
 
 // ---- Optimizer ----
 
@@ -757,4 +817,9 @@ PYBIND11_MODULE(_core, m) {
   m.def("random_tour", &random_tour, py::arg("n"), py::arg("seed"), "n random stops in a 10 x 10 square.");
   m.def("read_tsplib", &read_tsplib, py::arg("data"));
   m.def("solve_exact", &solve_exact, py::arg("problem"), py::arg("max_seconds"));
+  m.def("knapsack_problem", &knapsack_problem, py::arg("weights"), py::arg("values"), py::arg("limit"),
+        py::arg("overweight") = "worthless", py::arg("penalty") = py::none(),
+        "Pack the van: choice i puts parcel i in. A load within the limit costs minus its value. overweight: "
+        "'worthless' or 'penalty' (penalty per unit of weight over the limit).");
+  m.def("solve_knapsack", &solve_knapsack, py::arg("weights"), py::arg("values"), py::arg("limit"));
 }

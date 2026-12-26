@@ -9,15 +9,18 @@ from numpy.typing import ArrayLike, NDArray
 __all__ = [
     "BinaryProblem",
     "ContinuousProblem",
+    "ExactLoad",
     "ExactResult",
     "GraphProblem",
     "Optimizer",
     "__version__",
     "algorithms",
+    "knapsack_problem",
     "load_tsplib",
     "make",
     "random_tour",
     "solve_exact",
+    "solve_knapsack",
 ]
 
 __version__: str
@@ -63,6 +66,15 @@ class ExactResult:
     length: float
     proven: bool
     """True if no tour can be shorter; False if the time ran out."""
+
+@dataclass(frozen=True, eq=False)
+class ExactLoad:
+    picks: NDArray[np.float64]
+    """0.0 and 1.0, one per parcel, like best_position."""
+    value: float
+    weight: int
+    proven: bool
+    """True if no load within the limit is worth more; always True from solve_knapsack()."""
 
 class GraphProblem:
     """A round trip through points on a map."""
@@ -150,10 +162,10 @@ class Optimizer:
     def step(self, n: SupportsIndex = 1) -> None:
         """Run n iterations.
 
-        Python's interpreter lock is released for runs that call no Python code, as with graph problems, but not for
-        continuous problems or a BinaryProblem with a Python score. Ctrl-C works between iterations. If the objective
-        or score raises, or Ctrl-C arrives inside it, the iteration is left unfinished: the optimizer still works, but
-        the run no longer matches one with the same seed.
+        Python's interpreter lock is released for runs that call no Python code, as with graph problems and
+        knapsack_problem(), but not for continuous problems or a BinaryProblem with a Python score. Ctrl-C works between
+        iterations. If the objective or score raises, or Ctrl-C arrives inside it, the iteration is left unfinished: the
+        optimizer still works, but the run no longer matches one with the same seed.
         """
     def set_explain(self, on: bool) -> None:
         """Record the numbers behind each step, in channels named explain_*. Never changes the results."""
@@ -195,4 +207,27 @@ def solve_exact(problem: GraphProblem, max_seconds: SupportsFloat | SupportsInde
 
     The search stops between nodes. The first node is the slowest: on maps with a thousand stops or more it can take
     longer than the limit.
+    """
+
+def knapsack_problem(
+    weights: ArrayLike,
+    values: ArrayLike,
+    limit: SupportsFloat | SupportsIndex,
+    overweight: Literal["worthless", "penalty"] = "worthless",
+    penalty: SupportsFloat | SupportsIndex | None = None,
+) -> BinaryProblem:
+    """Pack the van (0/1 knapsack): choice i puts parcel i in. A load within the limit costs minus its value.
+
+    weights: whole numbers from 0 to 1e9, 1 to 10000 of them; for fractions, use a smaller unit. values: one per
+    weight, finite and not negative. limit: a whole number, not negative.
+
+    overweight: with "worthless", every load over the limit costs 1; with "penalty", it costs
+    penalty * (weight - limit) - value. penalty: only with "penalty", above 0; left out, it is twice the largest value
+    (1 if all values are 0), which keeps every overweight load worse than the best legal one.
+    """
+
+def solve_knapsack(weights: ArrayLike, values: ArrayLike, limit: SupportsFloat | SupportsIndex) -> ExactLoad:
+    """The most valuable load within the limit, for at most 64 parcels. The input is that of knapsack_problem().
+
+    The smaller of the limit and the total weight must be at most 500000, else ValueError; it is never approximated.
     """

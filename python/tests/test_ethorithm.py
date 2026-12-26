@@ -755,6 +755,95 @@ def test_cycle_through_the_objective_is_collected():
     assert released() is None
 
 
+# ---- The van ----
+
+# Twelve parcels, their values, and what the van carries: the constants of tests/support/van.hpp.
+VAN = ([12, 7, 11, 8, 9, 6, 14, 3, 10, 5, 13, 4], [24, 13, 23, 15, 16, 11, 28, 5, 19, 9, 27, 7], 50)
+VAN_BEST = [1, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0]
+
+
+def test_van():
+    exact = ethorithm.solve_knapsack(*VAN)
+    assert (exact.value, exact.weight, exact.proven) == (102, 50, True)
+    np.testing.assert_array_equal(exact.picks, VAN_BEST)
+    for overweight, seed in (("worthless", 1), ("penalty", 4)):
+        optimizer = ethorithm.make("ga_binary")
+        optimizer.initialize(ethorithm.knapsack_problem(*VAN, overweight=overweight), seed)
+        optimizer.step(100)
+        assert optimizer.best_fitness == -102
+        np.testing.assert_array_equal(optimizer.best_position, exact.picks)
+
+
+def test_van_problem_and_load_types():
+    problem = ethorithm.knapsack_problem(*VAN)
+    assert isinstance(problem, ethorithm.BinaryProblem)
+    assert (problem.name, problem.size) == ("knapsack", 12)
+    exact = ethorithm.solve_knapsack(*VAN)
+    assert isinstance(exact, ethorithm.ExactLoad)
+    assert [field.name for field in dataclasses.fields(exact)] == ["picks", "value", "weight", "proven"]
+    assert exact.picks.dtype == np.float64
+    assert (type(exact.value), type(exact.weight), type(exact.proven)) == (float, int, bool)
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        exact.value = 0
+    assert exact == exact and exact != ethorithm.solve_knapsack(*VAN)
+
+
+def test_van_wants_whole_numbers():
+    ethorithm.knapsack_problem([1.0, 2.0], [1, 2], 2.0)  # whole floats are fine, as for parameters
+    for make in (ethorithm.knapsack_problem, ethorithm.solve_knapsack):
+        with pytest.raises(ValueError, match="weights must be whole numbers.*smaller unit"):
+            make([1.5, 2], [1, 2], 3)
+        with pytest.raises(ValueError, match="limit must be a whole number.*smaller unit"):
+            make([1, 2], [1, 2], 2.5)
+
+
+@pytest.mark.parametrize(
+    "arguments, field",
+    [
+        (([-1, 2], [1, 2], 3), "weights"),
+        (([1e300, 2], [1, 2], 3), "weights"),
+        (([1, 2], [-1, 2], 3), "values"),
+        (([1, 2], [1], 3), "values"),
+        (([1, 2], [1, 2], -1), "limit"),
+        (([1, 2], [1, 2], NAN), "limit"),
+        (([1, 2], [1, 2], INF), "limit"),
+        (([1, 2], [1, 2], -INF), "limit"),
+        (([1, 2], [1, 2], 1e300), "limit"),
+        (([1, 2], [1, 2], -1e300), "limit"),
+    ],
+)
+def test_van_checks_its_arguments(arguments, field):
+    for make in (ethorithm.knapsack_problem, ethorithm.solve_knapsack):
+        with pytest.raises(ValueError, match=f"^{field} "):
+            make(*arguments)
+
+
+def test_van_overweight_rule_and_penalty():
+    ethorithm.knapsack_problem(*VAN, overweight="penalty", penalty=100)
+    with pytest.raises(ValueError, match="overweight must be 'worthless' or 'penalty', not 'heavy'"):
+        ethorithm.knapsack_problem(*VAN, overweight="heavy")
+    with pytest.raises(ValueError, match="penalty is only used with overweight='penalty'"):
+        ethorithm.knapsack_problem(*VAN, penalty=5)
+    with pytest.raises(ValueError, match="^penalty "):
+        ethorithm.knapsack_problem(*VAN, overweight="penalty", penalty=0)
+    with pytest.raises(TypeError, match="^penalty "):
+        ethorithm.knapsack_problem(*VAN, overweight="penalty", penalty="5")
+
+
+def test_exact_van_takes_at_most_64_parcels():
+    with pytest.raises(ValueError, match="^weights .*64"):
+        ethorithm.solve_knapsack([1] * 65, [1] * 65, 3)
+
+
+def test_one_optimizer_takes_the_van_and_a_python_score():
+    # Whether step() may release the lock must follow the problem of the run.
+    optimizer = ethorithm.make("ga_binary")
+    for problem in (ethorithm.knapsack_problem(*VAN), ethorithm.BinaryProblem(12, count)) * 2:
+        optimizer.initialize(problem, 1)
+        optimizer.step(3)
+        assert optimizer.iteration == 3
+
+
 # ---- Threads and signals ----
 
 
@@ -774,6 +863,24 @@ def test_other_threads_run_while_a_graph_problem_steps():
     worker.join()
     assert refused > 0
     assert optimizer.iteration == 300
+
+
+def test_other_threads_run_while_a_van_problem_steps():
+    optimizer = ethorithm.make("ga_binary")
+    optimizer.initialize(ethorithm.knapsack_problem(*VAN), 1, population_size=1000)
+    worker = threading.Thread(target=optimizer.step, args=(2000,))
+    refused = 0
+    worker.start()
+    while worker.is_alive():
+        try:
+            optimizer.iteration
+        except RuntimeError as error:
+            assert "in use" in str(error)
+            refused += 1
+        time.sleep(0.001)
+    worker.join()
+    assert refused > 0
+    assert optimizer.iteration == 2000
 
 
 @pytest.mark.parametrize("algorithm", ["aco", "pso", "ga_binary"])
@@ -864,6 +971,24 @@ def test_ctrl_c_stops_a_long_step():
     assert result.stdout == "stopped\n"
 
 
+def test_ctrl_c_stops_a_long_van_step():
+    script = CTRL_C + """
+    optimizer = ethorithm.make("ga_binary")
+    optimizer.initialize(ethorithm.knapsack_problem([1, 2, 3], [1, 2, 3], 3), 1)
+    try:
+        optimizer.step(10**12)
+    except KeyboardInterrupt:
+        done = optimizer.iteration
+        assert done > 0
+        optimizer.step()
+        assert optimizer.iteration == done + 1
+        print("stopped")
+    """
+    result = run_script(script)
+    assert_quiet_success(result)
+    assert result.stdout == "stopped\n"
+
+
 def test_ctrl_c_stops_the_exact_solver():
     script = CTRL_C + """
     try:
@@ -910,6 +1035,12 @@ DAEMON_WORK = {
         ants.initialize(ethorithm.random_tour(12, 1), 1)
         running.set()
         ants.step(10**12)
+    """,
+    "van step": """
+        genes = ethorithm.make("ga_binary")
+        genes.initialize(ethorithm.knapsack_problem([1, 2, 3], [1, 2, 3], 3), 1)
+        running.set()
+        genes.step(10**12)
     """,
     "solve_exact": """
         problem = ethorithm.random_tour(150, 1)
