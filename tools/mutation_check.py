@@ -32,6 +32,7 @@ BREEDING = "src/detail/bit_breeding.cpp"
 ABC = "src/algorithms/abc.cpp"
 GA_BINARY = "src/algorithms/ga_binary.cpp"
 KNAPSACK = "src/problems/knapsack.cpp"
+KNAPSACK_EXACT = "src/exact/knapsack_exact.cpp"
 
 # (name, file, text, replacement). The text is part of one line and must be in the file exactly once.
 ALTERATIONS = (
@@ -76,6 +77,8 @@ ALTERATIONS = (
      "OVERWEIGHT_COST = 1.0;", "OVERWEIGHT_COST = 0.0;"),
     ("knapsack default penalty is too small", KNAPSACK,
      "2.0 * largest", "0.5 * largest"),
+    ("exact knapsack takes a parcel twice", KNAPSACK_EXACT,
+     "w = capacity; w >= weights[i]; --w", "w = weights[i]; w <= capacity; ++w"),
     ("abc partner may be the source itself", ABC,
      "if (partner >= source) ++partner;", "if (partner > source) ++partner;"),
     ("abc scout comes one failure early", ABC,
