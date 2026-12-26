@@ -43,7 +43,7 @@ build/venv/bin/pytest python/tests
 
 ## Ground rules
 
-- **Results never drift.** With default parameters, `pso`, `aco`, `nearest_untangle`, `mmas`, `ga`, `abc` and `ga_binary` give byte-identical results from one version to the next with the same compiler and platform, except to fix a bug, which the changelog must name. `AcoLocalSearch.LocalSearchOffIsBitIdentical`, `Ga.ResultsAreBitIdentical` and `GaBinary.ResultsArePinned` must pass unedited on Linux. They only pin `aco`, `ga` (Linux only) and `ga_binary`, so if you touch any of the others, compare its results before and after.
+- **Results never drift.** With default parameters, `pso`, `aco`, `nearest_untangle`, `mmas`, `ga`, `abc` and `ga_binary` give byte-identical results from one version to the next with the same compiler and platform, except to fix a bug, which the changelog must name. `AcoLocalSearch.LocalSearchOffIsBitIdentical`, `Ga.ResultsAreBitIdentical`, `GaBinary.ResultsArePinned` and `GaBinaryBreed.ResultsArePinned` must pass unedited on Linux. They only pin `aco`, `ga` (x86-64 Linux only) and `ga_binary`, so if you touch any of the others, compare its results before and after.
 - No dependencies beyond the C++17 standard library in `src/` and `include/`.
 - All randomness goes through `ethorithm::Rng`.
 - Bad input throws `std::invalid_argument` naming the field; use before `initialize()` throws `std::logic_error`.

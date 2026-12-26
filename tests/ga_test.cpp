@@ -374,8 +374,9 @@ TEST(Ga, UseBeforeInitializeThrows) {
   EXPECT_THROW(ga.step(), std::logic_error);
 }
 
-// Pinned on Linux only: elsewhere a compiler may fuse a multiplication and an addition in decode().
-#if defined(__linux__)
+// Pinned on 64-bit x86 Linux only: elsewhere, also on Linux for ARM, a compiler may fuse a multiplication and an
+// addition in decode().
+#if defined(__linux__) && defined(__x86_64__)
 TEST(Ga, ResultsAreBitIdentical) {
   struct Golden { bool custom; Seed seed; double best; std::uint64_t hash; };
   const Golden golden[] = {
