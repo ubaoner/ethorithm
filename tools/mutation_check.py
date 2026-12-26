@@ -31,6 +31,7 @@ PSO = "src/algorithms/pso.cpp"
 BREEDING = "src/detail/bit_breeding.cpp"
 ABC = "src/algorithms/abc.cpp"
 GA_BINARY = "src/algorithms/ga_binary.cpp"
+KNAPSACK = "src/problems/knapsack.cpp"
 
 # (name, file, text, replacement). The text is part of one line and must be in the file exactly once.
 ALTERATIONS = (
@@ -69,6 +70,12 @@ ALTERATIONS = (
      "if (bits_ > 1 && next_roles_", "if (next_roles_"),
     ("breeding hides the flipped bits", BREEDING,
      "mutated_[k] = 1;", "mutated_[k] = 0;"),
+    ("knapsack refuses a load at the limit", KNAPSACK,
+     "if (weight <= limit) return", "if (weight < limit) return"),
+    ("knapsack overweight costs as little as empty", KNAPSACK,
+     "OVERWEIGHT_COST = 1.0;", "OVERWEIGHT_COST = 0.0;"),
+    ("knapsack default penalty is too small", KNAPSACK,
+     "2.0 * largest", "0.5 * largest"),
     ("abc partner may be the source itself", ABC,
      "if (partner >= source) ++partner;", "if (partner > source) ++partner;"),
     ("abc scout comes one failure early", ABC,
