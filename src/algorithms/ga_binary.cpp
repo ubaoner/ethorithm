@@ -145,6 +145,7 @@ void GaBinary::breed_from(const std::vector<std::size_t>& picks, bool keep_picks
   detail::BitBreeding breeding_before = breeding_;
   Solution best_before = best_;
   const Rng rng_before = rng();
+  const std::size_t evaluations_before = evaluations();
   try {
     announce("selection");
     breeding_.select_from(chosen, kept, parents, rng());
@@ -157,12 +158,14 @@ void GaBinary::breed_from(const std::vector<std::size_t>& picks, bool keep_picks
 
     evaluate_and_replace();
   } catch (...) {
-    // Moves and a plain copy: nothing here can throw again.
+    // Moves and plain copies: nothing here can throw again.
     breeding_ = std::move(breeding_before);
     best_ = std::move(best_before);
     rng() = rng_before;
+    restore_evaluations(evaluations_before);
     throw;
   }
+  // Outside the try: an observer that hears the iteration has ended must be able to rely on it.
   end_iteration();
 }
 

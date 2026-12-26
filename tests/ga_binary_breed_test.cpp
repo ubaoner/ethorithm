@@ -89,6 +89,7 @@ void expect_same_run(const GaBinary& a, const GaBinary& b) {
   EXPECT_EQ(a.best().position, b.best().position);
   EXPECT_EQ(a.best().fitness, b.best().fitness);
   EXPECT_EQ(a.iteration(), b.iteration());
+  EXPECT_EQ(a.evaluations(), b.evaluations());
 }
 
 // The message of the std::invalid_argument that `call` throws.
@@ -383,7 +384,6 @@ TEST(GaBinaryBreed, BadArgumentsNameTheFieldAndChangeNothing) {
   starts_with(refusal([&] { ga.child_of(0, 1, huge); }), "cut");
 
   expect_same_run(ga, untouched);
-  EXPECT_EQ(ga.evaluations(), untouched.evaluations());
   ga.step();
   untouched.step();
   expect_same_run(ga, untouched);
@@ -440,6 +440,26 @@ TEST(GaBinaryBreed, ObserverThatThrowsChangesNothing) {
   ga.set_observer(nullptr);
   for (GaBinary* run : {&ga, &untouched}) run->step();
   expect_same_run(ga, untouched);
+}
+
+// Too late to undo anything: the generation is complete, as it is when this happens in step().
+TEST(GaBinaryBreed, ObserverThatThrowsAtTheEndKeepsTheNewGeneration) {
+  class Thrower : public Observer {
+   public:
+    void on_iteration_end(const OptimizerBase&) override { throw std::runtime_error("observer failed"); }
+  } thrower;
+  GaBinary ga, undisturbed;
+  ga.initialize(van(), {}, 1);
+  undisturbed.initialize(van(), {}, 1);
+  ga.set_observer(&thrower);
+  EXPECT_THROW(ga.breed_from({1, 2, 3}, true, {{4, 5, 6}}), std::runtime_error);
+  undisturbed.breed_from({1, 2, 3}, true, {{4, 5, 6}});
+  EXPECT_EQ(ga.iteration(), 1u);
+  expect_same_run(ga, undisturbed);
+  EXPECT_THROW(ga.step(), std::runtime_error);
+  undisturbed.step();
+  EXPECT_EQ(ga.iteration(), 2u);
+  expect_same_run(ga, undisturbed);
 }
 
 TEST(GaBinaryBreed, RunningOutOfMemoryChangesNothing) {

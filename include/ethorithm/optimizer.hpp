@@ -54,6 +54,7 @@ class OptimizerBase {
 
   void announce(std::string_view phase);  // no-op without observer
   void count_evaluations(std::size_t n = 1) { evaluations_ += n; }
+  void restore_evaluations(std::size_t n) { evaluations_ = n; }  // undoes the count of a generation that failed
   void end_iteration();  // increments iteration() and notifies the observer; step() calls it after do_step()
   Rng& rng();                              // throws logic_error before initialize
   void begin_initialize(Seed seed);        // resets iteration, evaluations, rng; marks initialized

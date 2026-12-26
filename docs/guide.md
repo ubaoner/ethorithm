@@ -205,7 +205,7 @@ The picks are rows of `population()`, at least two different ones. The new gener
 
 The cut means what the channel `crossover_point` shows: the first choice taken from the second parent. All choices before it come from the first parent, and 0 copies the first parent. `crossover_rate`, `tournament_size` and `elitism` do not apply here. Phases, channels, `best()` and `iteration()` go on as in a step, and `step()` continues from the new population.
 
-Bad arguments throw `std::invalid_argument`: fewer than two different picks, a row or cut out of range, kept picks that leave no place for a child, or more children than places. If the call throws, also when the score does, the population, `best()`, `iteration()` and the random state are as they were.
+Bad arguments throw `std::invalid_argument`: fewer than two different picks, a row or cut out of range, kept picks that leave no place for a child, or more children than places. If the call throws, also when the score does, the run is as it was before. The one exception is an observer that throws in `on_iteration_end`: by then the new generation is complete, and it stays.
 
 In Python, both are methods of the optimizer: `ga.breed_from([5, 12, 4], keep_picks=True, children=[(5, 12, 3)])` and `ga.child_of(5, 12, 3)`.
 
