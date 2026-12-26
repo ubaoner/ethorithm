@@ -85,9 +85,9 @@ Measured on 2026-12-26 with version 0.9.0 on the same machine and compiler. This
 | 20 | 50% | worthless | 97 | 100 | 33 |
 | 20 | 50% | penalty | 97 | 100 | 25 |
 | 20 | 5% | worthless | 23 | 28 | 134 |
-| 20 | 5% | penalty | 100 | 100 | 17 |
-| 50 | 50% | worthless | 14 | 100 | 124 |
-| 50 | 50% | penalty | 14 | 100 | 110 |
+| 20 | 5% | penalty | 100 | 100 | 16.5 |
+| 50 | 50% | worthless | 14 | 100 | 122.5 |
+| 50 | 50% | penalty | 14 | 100 | 107 |
 | 50 | 5% | worthless | 0 | 0 | - |
 | 50 | 5% | penalty | 60 | 100 | 111 |
 
@@ -101,6 +101,6 @@ The counts are the same on every run of the same build. The run time at the end 
 - **Parameters:** `mutation_rate` is 1 / number of parcels, so 0.05 for 20 and 0.02 for 50. All others are the defaults.
 - **Reached the best:** runs whose best load is worth as much as the proven best.
 - **Found a legal load:** runs whose best load at the end fits in the van.
-- **Median generation:** of the runs that reached the best, the generation in which they first did.
+- **Median generation:** of the runs that reached the best, the generation in which they first did. For an even number of runs, it is the average of the two in the middle.
 
 With 50 parcels and half the total weight as the limit, most runs ended below the best load under either rule. With the tight limit, `worthless` mostly failed, and on 50 parcels no run found a load that fits.

@@ -69,12 +69,19 @@ void run(const Van& van, std::int64_t limit, ethorithm::Overweight rule, double 
   if (weight <= limit) ++totals.legal;
 }
 
-void print_row(std::size_t parcels, int percent, const char* rule, Totals& totals) {
-  std::sort(totals.first_best.begin(), totals.first_best.end());
-  const std::string median =
-      totals.first_best.empty() ? "-" : std::to_string(totals.first_best[totals.first_best.size() / 2]);
+// The middle generation, or the average of the two middle ones; "-" if no run reached the best.
+std::string median(std::vector<std::size_t> generations) {
+  if (generations.empty()) return "-";
+  std::sort(generations.begin(), generations.end());
+  const std::size_t middle = generations.size() / 2;
+  if (generations.size() % 2 == 1) return std::to_string(generations[middle]);
+  const std::size_t sum = generations[middle - 1] + generations[middle];
+  return std::to_string(sum / 2) + (sum % 2 == 1 ? ".5" : "");
+}
+
+void print_row(std::size_t parcels, int percent, const char* rule, const Totals& totals) {
   std::printf("| %zu | %d%% | %s | %zu | %zu | %s |\n", parcels, percent, rule, totals.first_best.size(), totals.legal,
-              median.c_str());
+              median(totals.first_best).c_str());
   std::fflush(stdout);
 }
 
