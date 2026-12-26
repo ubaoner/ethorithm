@@ -156,8 +156,10 @@ class Optimizer:
 
         seed: 0 to 2**64 - 1. Integer parameters also take whole floats such as 3.0; 3.5 is a ValueError.
 
-        A bad seed, problem type or parameter leaves an earlier run as it was. After any other error, such as one
-        raised by the objective or score, initialize() must succeed before the optimizer can be used again.
+        A bad seed or problem type, or a parameter that is unknown or out of range, leaves an earlier run as it was.
+        After any other error, initialize() must succeed before the optimizer can be used again. Examples are an
+        elitism that is not below population_size, a map without symmetric costs where they are needed, and an error
+        raised by the objective or score.
         """
     def step(self, n: SupportsIndex = 1) -> None:
         """Run n iterations.
@@ -246,7 +248,7 @@ def knapsack_problem(
     """Pack the van (0/1 knapsack): choice i puts parcel i in. A load within the limit costs minus its value.
 
     weights: whole numbers from 0 to 1e9, 1 to 10000 of them; for fractions, use a smaller unit. values: one per
-    weight, finite and not negative. limit: a whole number, not negative.
+    weight, finite and not negative. limit: a whole number, not negative and at most 2**53.
 
     overweight: with "worthless", every load over the limit costs 1; with "penalty", it costs
     penalty * (weight - limit) - value. penalty: only with "penalty", above 0; left out, it is twice the largest value

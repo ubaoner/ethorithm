@@ -27,7 +27,8 @@ enum class Overweight {
 //
 // penalty: only with PenaltyPerUnit; finite and above 0. Left out, it is twice the largest value (1 if all values
 // are 0), which keeps every overweight load worse than the best legal one. A penalty at or below the largest value
-// may let an overweight load win.
+// may let an overweight load win. With a value above half the largest double, twice that value is infinity, and so is
+// the cost of every overweight load under the default penalty.
 //
 // Throws std::invalid_argument, starting with the field's name, for: no parcels or more than
 // BinaryProblem::MAX_SIZE; not one value per weight; a weight outside 0..MAX_PARCEL_WEIGHT; a value that is negative

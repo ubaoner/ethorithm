@@ -1,5 +1,5 @@
 // Internal breeding operators of the genetic algorithms, installed only because their classes hold them as a
-// member. Not part of the public API: use Ga.
+// member. Not part of the public API: use Ga or GaBinary.
 #ifndef ETHORITHM_DETAIL_BIT_BREEDING_HPP
 #define ETHORITHM_DETAIL_BIT_BREEDING_HPP
 
