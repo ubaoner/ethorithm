@@ -604,7 +604,7 @@ def test_one_gene_per_choice():
 
 
 def test_binary_problem_checks_its_arguments():
-    for n in (-1, 0, 10001):
+    for n in (-1, 0, 10001, 2**32 + 1):
         with pytest.raises(ValueError, match="size|n must be"):
             ethorithm.BinaryProblem(n, sphere)
     with pytest.raises(TypeError, match="n must be an integer"):
@@ -656,7 +656,7 @@ def test_score_error_in_a_step():
     optimizer.initialize(ethorithm.BinaryProblem(12, sometimes), 1)
     with pytest.raises(OSError, match="sensor lost"):
         optimizer.step(10)
-    assert optimizer.iteration == 1  # 40 calls at the start, 39 in step 1, then the error
+    assert optimizer.iteration == 1  # 40 calls at the start, 39 in step 1; call 100 is in step 2
     optimizer.step()
     assert optimizer.iteration == 2
 
@@ -835,6 +835,12 @@ def test_exact_van_takes_at_most_64_parcels():
         ethorithm.solve_knapsack([1] * 65, [1] * 65, 3)
 
 
+def test_exact_van_refuses_too_heavy_a_load():
+    assert ethorithm.solve_knapsack([1], [1], 500001).weight == 1  # only the smaller of the two counts
+    with pytest.raises(ValueError, match="^limit and the total weight are both above 500000"):
+        ethorithm.solve_knapsack([500001], [1], 500001)
+
+
 def test_one_optimizer_takes_the_van_and_a_python_score():
     # Whether step() may release the lock must follow the problem of the run.
     optimizer = ethorithm.make("ga_binary")
@@ -842,6 +848,119 @@ def test_one_optimizer_takes_the_van_and_a_python_score():
         optimizer.initialize(problem, 1)
         optimizer.step(3)
         assert optimizer.iteration == 3
+
+
+def refused_while_stepping(optimizer, steps):
+    """Step in a thread, and count the calls another thread got in meanwhile: none, if step() keeps the lock."""
+    worker = threading.Thread(target=optimizer.step, args=(steps,))
+    refused = 0
+    worker.start()
+    while worker.is_alive():
+        try:
+            optimizer.iteration
+        except RuntimeError as error:
+            assert "in use" in str(error)
+            refused += 1
+        time.sleep(0.001)
+    worker.join()
+    return refused
+
+
+def test_rejected_van_leaves_a_python_score_with_the_lock():
+    # A rejected parameter leaves the earlier run usable. Its score is Python code, so step() must go on keeping the
+    # lock; without it, the interpreter would crash.
+    calls = 0
+
+    def counted(x):
+        nonlocal calls
+        calls += 1
+        return count(x)
+
+    optimizer = ethorithm.make("ga_binary")
+    optimizer.initialize(ethorithm.BinaryProblem(12, counted), 1)
+    with pytest.raises(ValueError, match="nonsense"):
+        optimizer.initialize(ethorithm.knapsack_problem(*VAN), 1, nonsense=1)
+    before = calls
+    optimizer.step(3)
+    assert optimizer.iteration == 3
+    assert calls > before
+
+
+def test_rejected_python_score_leaves_the_van_without_the_lock():
+    optimizer = ethorithm.make("ga_binary")
+    optimizer.initialize(ethorithm.knapsack_problem(*VAN), 1, population_size=1000)
+    with pytest.raises(ValueError, match="nonsense"):
+        optimizer.initialize(ethorithm.BinaryProblem(12, count), 1, nonsense=1)
+    assert refused_while_stepping(optimizer, 2000) > 0
+    assert optimizer.iteration == 2000
+
+
+def test_van_after_a_score_that_raised_in_initialize():
+    def explode(x):
+        raise KeyError("boom")
+
+    optimizer = ethorithm.make("ga_binary")
+    with pytest.raises(KeyError):
+        optimizer.initialize(ethorithm.BinaryProblem(12, explode), 1)
+    with pytest.raises(RuntimeError, match="initialize"):
+        optimizer.step()
+    optimizer.initialize(ethorithm.knapsack_problem(*VAN), 1, population_size=1000)
+    assert refused_while_stepping(optimizer, 2000) > 0
+    assert optimizer.iteration == 2000
+
+
+def van_run(optimizer):
+    return optimizer.best_fitness, optimizer.best_position.tolist(), optimizer.population()["positions"].tolist()
+
+
+def test_two_threads_step_one_van_optimizer():
+    problem = ethorithm.knapsack_problem(*VAN)
+    optimizer = ethorithm.make("ga_binary")
+    optimizer.initialize(problem, 1, population_size=200)
+    succeeded = [0, 0]
+    unexpected = []
+
+    def work(index):
+        for _ in range(100):
+            try:
+                optimizer.step(20)
+                succeeded[index] += 1
+            except Exception as error:
+                if not (isinstance(error, RuntimeError) and "in use" in str(error)):
+                    unexpected.append(error)
+
+    threads = [threading.Thread(target=work, args=(i,)) for i in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert not unexpected
+    # A refused call runs no step, and the others run as if one thread had made them.
+    assert optimizer.iteration == 20 * sum(succeeded) > 0
+    alone = ethorithm.make("ga_binary")
+    alone.initialize(problem, 1, population_size=200)
+    alone.step(optimizer.iteration)
+    assert van_run(optimizer) == van_run(alone)
+
+
+def test_two_optimizers_step_one_van_problem_in_parallel():
+    problem = ethorithm.knapsack_problem(*VAN)
+
+    def run(seed, results):
+        optimizer = ethorithm.make("ga_binary")
+        optimizer.initialize(problem, seed, population_size=200)
+        optimizer.step(500)
+        results[seed] = van_run(optimizer)
+
+    serial, parallel = {}, {}
+    for seed in range(2):
+        run(seed, serial)
+    threads = [threading.Thread(target=run, args=(seed, parallel)) for seed in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert parallel == serial
 
 
 # ---- Threads and signals ----
