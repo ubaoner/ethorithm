@@ -637,8 +637,8 @@ class PyOptimizer {
   }
 
  private:
-  // One call at a time. A second one, from another thread or from the objective, fails instead of waiting: waiting for
-  // a thread that itself waits for the interpreter lock would never end.
+  // One call at a time. A second one, from another thread or from the objective or score, fails instead of waiting:
+  // waiting for a thread that itself waits for the interpreter lock would never end.
   class Use {
    public:
     explicit Use(PyOptimizer& optimizer) : busy_(optimizer.busy_) {
