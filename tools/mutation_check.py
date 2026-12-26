@@ -28,7 +28,7 @@ TOUR = "src/detail/tour_search.cpp"
 ACO = "src/algorithms/aco.cpp"
 MMAS = "src/algorithms/mmas.cpp"
 PSO = "src/algorithms/pso.cpp"
-GA = "src/algorithms/ga.cpp"
+BREEDING = "src/detail/bit_breeding.cpp"
 ABC = "src/algorithms/abc.cpp"
 
 # (name, file, text, replacement). The text is part of one line and must be in the file exactly once.
@@ -53,13 +53,13 @@ ALTERATIONS = (
      "} else if (x > p.upper()[d]) {", "} else if (x > 1e300) {"),
     ("pso personal best keeps the worse point", PSO,
      "if (fitness_[i] < personal_best_fitness_[i]) {", "if (fitness_[i] > personal_best_fitness_[i]) {"),
-    ("ga tournament picks the worst", GA,
+    ("ga tournament picks the worst", BREEDING,
      "if (fitness_[rival] < fitness_[winner]) winner = rival;",
      "if (fitness_[rival] > fitness_[winner]) winner = rival;"),
-    ("ga crossover takes both halves from one parent", GA,
-     "std::copy(second + cut, second + total_, child + cut);", "std::copy(first + cut, first + total_, child + cut);"),
-    ("ga elites are the worst", GA,
-     "next_roles[order[k]] = ELITE;", "next_roles[order[count_ - 1 - k]] = ELITE;"),
+    ("ga crossover takes both halves from one parent", BREEDING,
+     "std::copy(second + cut, second + bits_, child + cut);", "std::copy(first + cut, first + bits_, child + cut);"),
+    ("ga elites are the worst", BREEDING,
+     "next_roles_[order[k]] = ELITE;", "next_roles_[order[count_ - 1 - k]] = ELITE;"),
     ("abc partner may be the source itself", ABC,
      "if (partner >= source) ++partner;", "if (partner > source) ++partner;"),
     ("abc scout comes one failure early", ABC,

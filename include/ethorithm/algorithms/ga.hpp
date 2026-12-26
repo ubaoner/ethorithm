@@ -6,6 +6,7 @@
 #include <string_view>
 #include <vector>
 
+#include "ethorithm/detail/bit_breeding.hpp"
 #include "ethorithm/optimizer.hpp"
 
 namespace ethorithm {
@@ -52,25 +53,13 @@ class Ga final : public ContinuousOptimizer {
 
  private:
   void require_initialized() const;
-  std::size_t tournament();
   // Decodes and evaluates one chromosome, and updates best_. Returns the fitness, never NaN.
   double evaluate(const std::uint8_t* chromosome, std::vector<double>& x);
 
-  std::size_t count_ = 0;
+  detail::BitBreeding breeding_;  // the chromosomes, their fitness and family tree
   std::size_t dims_ = 0;
-  std::size_t bits_ = 0;   // per dimension
-  std::size_t total_ = 0;  // dims * bits
-  double crossover_rate_ = 0.0;
-  double mutation_rate_ = 0.0;
-  std::size_t tournament_size_ = 0;
-  std::size_t elitism_ = 0;
-  std::vector<std::uint8_t> chromosomes_;  // count * total
-  std::vector<double> positions_;          // count * dims
-  std::vector<double> fitness_;            // count
-  std::vector<std::uint8_t> roles_;        // count
-  std::vector<std::size_t> parents_;       // count * 2
-  std::vector<std::size_t> cuts_;          // count
-  std::vector<std::uint8_t> mutated_;      // count * total
+  std::size_t bits_ = 0;           // per dimension
+  std::vector<double> positions_;  // count * dims
   Solution best_;
 };
 
