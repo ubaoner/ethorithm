@@ -6,17 +6,23 @@ This is the Python package of the C++ library [Ethorithm](https://github.com/uba
 
 ## Install
 
+<!-- PUBLISH: once the package is on PyPI, this becomes `pip install ethorithm`, "will have" becomes "has",
+BEFORE the version tag: PyPI shows this file as it is in the uploaded package. -->
+There is no release on PyPI yet. Install it from GitHub:
+
 ```bash
-pip install ethorithm
+pip install "git+https://github.com/ubaoner/ethorithm.git@v0.8.0#subdirectory=python"
 ```
 
-There are ready-made wheels for the standard Python 3.10 to 3.15 on:
+`pip` compiles the package, so it needs `git` and a C++17 compiler (GCC 13 or Clang 17, or newer).
+
+The first release on PyPI will have ready-made wheels for the standard Python 3.10 to 3.15 on:
 
 - Linux, x86-64, with glibc 2.28 or newer (such as Debian 10, Ubuntu 20.04 or RHEL 8, and later)
 - macOS 11 or newer, on Apple silicon
 - Windows, 64-bit x86
 
-There are none for Alpine Linux (musl), 32-bit systems, PyPy or free-threaded Python. There, `pip` compiles the source package, which needs a C++17 compiler (GCC 13 or Clang 17, or newer) and which nobody has tested.
+There will be none for Alpine Linux (musl), 32-bit systems, PyPy or free-threaded Python. There, `pip` compiles the source package, which needs a C++17 compiler (GCC 13 or Clang 17, or newer) and which nobody has tested.
 
 ## Plan a round trip
 

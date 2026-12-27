@@ -101,11 +101,14 @@ Configure your project with `-DCMAKE_PREFIX_PATH="$HOME/.local"` (or whichever p
 
 The Python package needs Python 3.10 or newer, and brings NumPy along.
 
+<!-- PUBLISH: once the package is on PyPI, this becomes `pip install ethorithm`. -->
+There is no release on PyPI yet. Install it from GitHub:
+
 ```bash
-pip install ethorithm
+pip install "git+https://github.com/ubaoner/ethorithm.git@v0.8.0#subdirectory=python"
 ```
 
-There are ready-made wheels for Linux, macOS and Windows; [python/README.md](python/README.md) lists them. Elsewhere, `pip` compiles the source package and needs a C++17 compiler.
+`pip` compiles the package, so it needs `git` and a C++17 compiler (GCC 13 or Clang 17, or newer).
 
 ```python
 import ethorithm
