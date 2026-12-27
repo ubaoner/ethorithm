@@ -146,8 +146,17 @@ std::uint64_t as_unsigned(py::handle value, const std::string& what) {
   return number;
 }
 
-// A number that is too large for std::size_t must not wrap around into an allowed one.
+bool is_bool(py::handle value) {
+  if (PyBool_Check(value.ptr())) return true;
+  if (PyLong_Check(value.ptr())) return false;
+  return py::isinstance(value, py::module_::import("numpy").attr("bool_"));
+}
+
+// A row number or a cut. A mask such as array([True, False]) must not pass for the rows 1 and 0: Python counts True as
+// 1, and so do some NumPy versions for their own booleans, with a warning.
 std::size_t as_index(py::handle value, const std::string& what) {
+  if (is_bool(value)) throw py::type_error(what + " must be an integer, not " + type_name(value));
+  // A number that is too large for std::size_t must not wrap around into an allowed one.
   constexpr std::uint64_t largest = std::numeric_limits<std::size_t>::max();
   return static_cast<std::size_t>(std::min(as_unsigned(value, what), largest));
 }

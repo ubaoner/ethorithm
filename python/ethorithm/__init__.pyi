@@ -177,6 +177,8 @@ class Optimizer:
     ) -> None:
         """Only "ga_binary": breed the next generation from the individuals you pick, in place of step().
 
+        Rows and cuts are integers; True and False are refused, so that a mask is not taken for rows.
+
         picks: rows of population(), at least two different ones; repeats are ignored. Apart from the
         children made by hand, every child has two different picks as parents, is cut at a random point, and then
         mutates at mutation_rate. crossover_rate, tournament_size and elitism do not apply.

@@ -983,6 +983,9 @@ def test_breeding_checks_its_arguments(problem):
         (([3, 1.0],), TypeError, r"^picks\[1\]"),
         ((3,), TypeError, "^picks"),
         ((np.array([True, False]),), TypeError, r"^picks\[0\]"),
+        (([3, True],), TypeError, r"^picks\[1\]"),
+        (([3, np.False_],), TypeError, r"^picks\[1\]"),
+        (([np.array(True), 3],), TypeError, r"^picks\[0\]"),
         ((range(40), True), ValueError, "^keep_picks"),
         (([0, 1], 1), TypeError, "^keep_picks"),
         (([0, 1], False, 3), TypeError, "^children"),
@@ -990,6 +993,10 @@ def test_breeding_checks_its_arguments(problem):
         (([0, 1], False, (3, 4, 5)), TypeError, r"^children\[0\]"),
         (([0, 1], False, [(3, 4)]), ValueError, r"^children\[0\]"),
         (([0, 1], False, [(3, 4, 5.0)]), TypeError, r"^children\[0\]: cut"),
+        (([0, 1], False, [(True, 4, 5)]), TypeError, r"^children\[0\]: parent_a"),
+        (([0, 1], False, [(3, np.True_, 5)]), TypeError, r"^children\[0\]: parent_b"),
+        (([0, 1], False, [(3, 4, False)]), TypeError, r"^children\[0\]: cut"),
+        (([0, 1], False, np.array([[True, False, True]])), TypeError, r"^children\[0\]: parent_a"),
         (([0, 1], False, [(3, 4, 12)]), ValueError, "^children: .*cut"),
         (([0, 1], False, [(3, 40, 1)]), ValueError, "^children: .*parent_b"),
         (([0, 1], True, [(3, 4, 5)] * 39), ValueError, "^children"),
@@ -1002,6 +1009,9 @@ def test_breeding_checks_its_arguments(problem):
         ((0, 1, 12), ValueError, "^cut"),
         ((0, 1, -1), ValueError, "^cut"),
         ((0, 1, 1.5), TypeError, "^cut"),
+        ((True, 0, 1), TypeError, "^parent_a"),
+        ((0, np.True_, 1), TypeError, "^parent_b"),
+        ((0, 1, False), TypeError, "^cut"),
     ]:
         with pytest.raises(error, match=message):
             optimizer.child_of(*arguments)
