@@ -322,4 +322,5 @@ def kmeans_placement(
 
     The best of `starts` runs by the sum of squared distances, stations ordered by x, then y. It minimises squared
     distances, not the average trip: a good simple rule, not the best layout. stations: at most one per home.
+    starts: 1 to 10000. Ctrl-C works between starts.
     """

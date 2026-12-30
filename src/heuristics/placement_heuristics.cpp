@@ -4,9 +4,11 @@
 #include <cmath>
 #include <limits>
 #include <stdexcept>
+#include <string>
 #include <utility>
 
 #include "detail/placement_data.hpp"
+#include "ethorithm/detail/kmeans.hpp"
 
 namespace ethorithm {
 namespace heuristics {
@@ -102,23 +104,41 @@ Run group_homes(const std::vector<Point2>& homes, std::vector<Point2> centres) {
 
 std::vector<double> kmeans_placement(const std::vector<Point2>& homes, std::size_t stations, Seed seed,
                                      std::size_t starts) {
-  detail::check_homes(homes);
-  detail::check_stations(stations);
-  if (stations > homes.size()) throw std::invalid_argument("stations must not be more than homes");
-  if (starts == 0) throw std::invalid_argument("starts must be at least 1");
-
-  Rng rng(seed);
-  Run best;
-  for (std::size_t start = 0; start < starts; ++start) {
-    Run run = group_homes(homes, starting_centres(homes, stations, rng));
-    if (start == 0 || run.squares < best.squares) best = std::move(run);
-  }
-  std::sort(best.centres.begin(), best.centres.end(),
-            [](const Point2& a, const Point2& b) { return a.x != b.x ? a.x < b.x : a.y < b.y; });
-  std::vector<double> layout;
-  for (const Point2& centre : best.centres) layout.insert(layout.end(), {centre.x, centre.y});
-  return layout;
+  detail::KmeansStarts runs(homes, stations, seed, starts);
+  while (!runs.done()) runs.next();
+  return runs.layout();
 }
 
 }  // namespace heuristics
+
+namespace detail {
+
+KmeansStarts::KmeansStarts(std::vector<Point2> homes, std::size_t stations, Seed seed, std::size_t starts)
+    : homes_(std::move(homes)), stations_(stations), rng_(seed), left_(starts) {
+  check_homes(homes_);
+  check_stations(stations);
+  if (stations > homes_.size()) throw std::invalid_argument("stations must not be more than homes");
+  if (starts == 0 || starts > heuristics::MAX_KMEANS_STARTS)
+    throw std::invalid_argument("starts must be between 1 and " + std::to_string(heuristics::MAX_KMEANS_STARTS));
+}
+
+void KmeansStarts::next() {
+  heuristics::Run run = heuristics::group_homes(homes_, heuristics::starting_centres(homes_, stations_, rng_));
+  if (centres_.empty() || run.squares < squares_) {
+    centres_ = std::move(run.centres);
+    squares_ = run.squares;
+  }
+  --left_;
+}
+
+std::vector<double> KmeansStarts::layout() const {
+  std::vector<Point2> ordered = centres_;
+  std::sort(ordered.begin(), ordered.end(),
+            [](const Point2& a, const Point2& b) { return a.x != b.x ? a.x < b.x : a.y < b.y; });
+  std::vector<double> layout;
+  for (const Point2& centre : ordered) layout.insert(layout.end(), {centre.x, centre.y});
+  return layout;
+}
+
+}  // namespace detail
 }  // namespace ethorithm

@@ -208,7 +208,7 @@ A channel with data for each agent has shape `(agents, k)`, also when `k` is 1. 
 - Wrong arguments raise `ValueError` or `TypeError`. Calling `step`, or reading the population or the best result, before `initialize` raises `RuntimeError`.
 - Stepping a graph, van or placement problem, `solve_exact`, `solve_knapsack` and `kmeans_placement` let other Python threads run. Stepping with your own Python function or score does not. An optimizer takes one call at a time; a second one raises `RuntimeError`.
 - A daemon thread that is busy in the library normally neither delays nor disturbs the end of the program. In rare cases, such as a finalizer that runs at that moment in Python before 3.14, it can still crash. To be safe, stop your threads and join them first.
-- Ctrl-C stops a long `step(n)` and `solve_exact`. The run of a graph, van or placement problem can go on afterwards as if nothing had happened; with your own function or score, an iteration may be left unfinished, as after an exception in it.
+- Ctrl-C stops a long `step(n)`, `solve_exact` and `kmeans_placement`. The run of a graph, van or placement problem can go on afterwards as if nothing had happened; with your own function or score, an iteration may be left unfinished, as after an exception in it.
 
 ## License
 

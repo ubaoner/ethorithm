@@ -1005,8 +1005,9 @@ def test_placement_checks_its_arguments():
     for layout in ([1], [[0, 0]], [], [NAN, 0]):
         with pytest.raises(ValueError, match="^layout must"):
             ethorithm.placement_trips(HOMES, layout)
-    with pytest.raises(ValueError, match="^starts must"):
-        ethorithm.kmeans_placement(HOMES, 1, 1, starts=0)
+    for starts in (0, -1, 1.5, 10_001, 10**18):
+        with pytest.raises(ValueError, match="^starts must"):
+            ethorithm.kmeans_placement(HOMES, 1, 1, starts=starts)
     for arguments, field in (
         ((0, 1, 4), "homes"),
         ((1e300, 1, 4), "homes"),
@@ -1455,6 +1456,20 @@ def test_ctrl_c_stops_a_long_placement_step():
         print("stopped")
     """
     result = run_script(script)
+    assert_quiet_success(result)
+    assert result.stdout == "stopped\n"
+
+
+def test_ctrl_c_stops_kmeans():
+    script = CTRL_C + """
+    town = ethorithm.make_town(20_000, 50, 100, 1)
+    try:
+        ethorithm.kmeans_placement(town, 50, 1, starts=10_000)
+    except KeyboardInterrupt:
+        print("stopped")
+    """
+    # All the starts together take far longer than this.
+    result = run_script(script, timeout=15)
     assert_quiet_success(result)
     assert result.stdout == "stopped\n"
 

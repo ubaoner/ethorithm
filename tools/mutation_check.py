@@ -112,7 +112,7 @@ ALTERATIONS = (
     ("abc records its own source as the partner's place", ABC,
      "record_partner(bee, partner, other, d);", "record_partner(bee, partner, from, d);"),
     ("k-means keeps the worst start", PLACEMENT_HEURISTICS,
-     "run.squares < best.squares", "run.squares > best.squares"),
+     "run.squares < squares_", "run.squares > squares_"),
     ("tour length leaves out the closing leg", TOUR,
      "for (std::size_t k = 0; k < n; ++k) total +=", "for (std::size_t k = 0; k + 1 < n; ++k) total +="),
     ("2-opt reverses one stop too few", TOUR,
