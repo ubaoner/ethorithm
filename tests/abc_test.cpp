@@ -40,6 +40,17 @@ class SnapshotRecorder : public Observer {
 
 const std::vector<double>& data(const Population& pop, const char* name) { return pop.channel(name)->data; }
 
+// The record of each bee's last move.
+constexpr const char* MOVE_CHANNELS[] = {"move_from",      "move_from_fitness", "move_partner", "move_partner_position",
+                                         "move_dimension", "move_kept",         "move_trials"};
+
+// The numbers of one agent in an agent channel.
+std::vector<double> row(const Population& pop, const char* name, std::size_t agent) {
+  const Channel& c = *pop.channel(name);
+  const auto first = c.data.begin() + static_cast<std::ptrdiff_t>(agent * c.stride);
+  return {first, first + static_cast<std::ptrdiff_t>(c.stride)};
+}
+
 double total(const std::vector<double>& v) {
   double sum = 0.0;
   for (double x : v) sum += x;
@@ -267,6 +278,21 @@ TEST(Abc, ChannelsBeforeFirstStep) {
   expect_channel("food_fitness", ChannelScope::Global, 6);
   expect_channel("trials", ChannelScope::Global, 6);
   expect_channel("onlooker_shares", ChannelScope::Global, 6);
+  expect_channel("move_from", ChannelScope::Agent, 3);
+  expect_channel("move_from_fitness", ChannelScope::Agent, 1);
+  expect_channel("move_partner", ChannelScope::Agent, 1);
+  expect_channel("move_partner_position", ChannelScope::Agent, 3);
+  expect_channel("move_dimension", ChannelScope::Agent, 1);
+  expect_channel("move_kept", ChannelScope::Agent, 1);
+  expect_channel("move_trials", ChannelScope::Agent, 1);
+  ASSERT_FALSE(HasFailure());
+  EXPECT_EQ(data(pop, "move_from"), pop.positions);
+  EXPECT_EQ(data(pop, "move_from_fitness"), pop.fitness);
+  EXPECT_EQ(data(pop, "move_partner"), std::vector<double>(12, -1.0));
+  EXPECT_EQ(data(pop, "move_partner_position"), pop.positions);
+  EXPECT_EQ(data(pop, "move_dimension"), std::vector<double>(12, -1.0));
+  EXPECT_EQ(data(pop, "move_kept"), std::vector<double>(12, 0.0));
+  EXPECT_EQ(data(pop, "move_trials"), std::vector<double>(12, 0.0));
   EXPECT_EQ(data(pop, "trials"), std::vector<double>(6, 0.0));
   EXPECT_EQ(data(pop, "onlooker_shares"), std::vector<double>(6, 0.0));
   for (std::size_t bee = 0; bee < 12; ++bee) {
@@ -285,6 +311,7 @@ TEST(Abc, ChannelsBeforeFirstStep) {
 
 // Replays every step from the bees alone: which source each worked on, where it went and what it found there. The
 // sources, their trials, the scout and best() must follow from that, at the start of every phase and after the step.
+// The move_* channels must tell the same story, move by move.
 TEST(Abc, ObserverCanReplayEveryStep) {
   const std::size_t n = 5, dims = 3, limit = 3;
   const auto problem = benchmarks::rastrigin(dims);
@@ -292,11 +319,14 @@ TEST(Abc, ObserverCanReplayEveryStep) {
   abc.initialize(problem, Params().set("food_sources", 5).set("limit", 3), 4);
 
   Population before = abc.population();
+  for (const char* name : MOVE_CHANNELS) ASSERT_NE(before.channel(name), nullptr) << name;
   std::vector<double> food = data(before, "food_positions"), food_fitness = data(before, "food_fitness");
   std::vector<double> trials = data(before, "trials");
   Solution best = abc.best();
   EXPECT_EQ(best.fitness, *std::min_element(food_fitness.begin(), food_fitness.end()));
   std::size_t kept = 0, failed = 0, fired = 0, ties = 0, at_limit = 0;
+  std::size_t moved_again = 0;               // moves from a source that an earlier bee of the same phase had moved
+  std::vector<bool> moved_in_phase(n, false);
 
   const auto expect_sources = [&](const Population& pop, const Solution& seen) {
     EXPECT_EQ(data(pop, "food_positions"), food);
@@ -305,18 +335,24 @@ TEST(Abc, ObserverCanReplayEveryStep) {
     EXPECT_EQ(seen.fitness, best.fitness);
     EXPECT_EQ(seen.position, best.position);
   };
-  // Rows of agents (positions, fitness, roles, source_index) from `first` to `last` are equal in both snapshots.
+  const auto food_point = [&](std::size_t source) {
+    const auto first = food.begin() + static_cast<std::ptrdiff_t>(source * dims);
+    return std::vector<double>(first, first + static_cast<std::ptrdiff_t>(dims));
+  };
+  // Rows of agents (positions, fitness, roles, source_index and the move_* channels) from `first` to `last` are equal
+  // in both snapshots.
   const auto expect_same_bees = [&](const Population& a, const Population& b, std::size_t first, std::size_t last) {
     for (std::size_t bee = first; bee < last; ++bee) {
       EXPECT_EQ(a.fitness[bee], b.fitness[bee]) << "bee " << bee;
       EXPECT_EQ(a.roles[bee], b.roles[bee]) << "bee " << bee;
       EXPECT_EQ(data(a, "source_index")[bee], data(b, "source_index")[bee]) << "bee " << bee;
       for (std::size_t d = 0; d < dims; ++d) EXPECT_EQ(a.positions[bee * dims + d], b.positions[bee * dims + d]);
+      for (const char* name : MOVE_CHANNELS) EXPECT_EQ(row(a, name, bee), row(b, name, bee)) << name << " " << bee;
     }
   };
   const auto evaluated = [&](const Population& pop, std::size_t bee) {
-    const auto row = pop.positions.begin() + static_cast<std::ptrdiff_t>(bee * dims);
-    const std::vector<double> x(row, row + static_cast<std::ptrdiff_t>(dims));
+    const auto first = pop.positions.begin() + static_cast<std::ptrdiff_t>(bee * dims);
+    const std::vector<double> x(first, first + static_cast<std::ptrdiff_t>(dims));
     EXPECT_EQ(pop.fitness[bee], problem.evaluate(x)) << "bee " << bee;
     if (pop.fitness[bee] < best.fitness) best = Solution{x, pop.fitness[bee]};
     return x;
@@ -341,15 +377,35 @@ TEST(Abc, ObserverCanReplayEveryStep) {
     }
     // A source on a bound can be pushed outwards and clamped back to where it was.
     EXPECT_TRUE(changed == 1 || (changed == 0 && on_bound)) << "bee " << bee << " changed " << changed;
+
+    const std::vector<double> from = row(pop, "move_from", bee);
+    EXPECT_EQ(from, food_point(source)) << "bee " << bee;
+    EXPECT_EQ(data(pop, "move_from_fitness")[bee], food_fitness[source]) << "bee " << bee;
+    const double partner = data(pop, "move_partner")[bee], dimension = data(pop, "move_dimension")[bee];
+    ASSERT_TRUE(partner >= 0.0 && partner < static_cast<double>(n) && partner == std::floor(partner)) << partner;
+    ASSERT_TRUE(dimension >= 0.0 && dimension < static_cast<double>(dims) && dimension == std::floor(dimension))
+        << dimension;
+    EXPECT_NE(partner, static_cast<double>(source)) << "bee " << bee;
+    const std::vector<double> other = row(pop, "move_partner_position", bee);
+    EXPECT_EQ(other, food_point(static_cast<std::size_t>(partner))) << "bee " << bee;
+    for (std::size_t d = 0; d < dims; ++d) {
+      const double reach = d == static_cast<std::size_t>(dimension) ? std::fabs(from[d] - other[d]) + 1e-12 : 0.0;
+      EXPECT_LE(std::fabs(x[d] - from[d]), reach) << "bee " << bee << " dimension " << d;
+    }
+    EXPECT_EQ(data(pop, "move_kept")[bee], pop.fitness[bee] < food_fitness[source] ? 1.0 : 0.0) << "bee " << bee;
+    if (moved_in_phase[source]) ++moved_again;
+
     if (pop.fitness[bee] < food_fitness[source]) {
       ++kept;
       std::copy(x.begin(), x.end(), food.begin() + static_cast<std::ptrdiff_t>(source * dims));
       food_fitness[source] = pop.fitness[bee];
       trials[source] = 0.0;
+      moved_in_phase[source] = true;
     } else {
       ++failed;
       trials[source] += 1.0;
     }
+    EXPECT_EQ(data(pop, "move_trials")[bee], trials[source]) << "bee " << bee;
   };
 
   for (int s = 0; s < 300; ++s) {
@@ -367,6 +423,7 @@ TEST(Abc, ObserverCanReplayEveryStep) {
 
     // onlooker: the employed bees have moved, the onlookers have not.
     const Population& employed_done = rec.at_phase[1];
+    moved_in_phase.assign(n, false);
     for (std::size_t bee = 0; bee < n; ++bee) {
       EXPECT_EQ(employed_done.roles[bee], EMPLOYED);
       replay_move(employed_done, bee);
@@ -376,6 +433,7 @@ TEST(Abc, ObserverCanReplayEveryStep) {
 
     // scout: all bees have moved.
     const Population& onlookers_done = rec.at_phase[2];
+    moved_in_phase.assign(n, false);
     expect_same_bees(onlookers_done, employed_done, 0, n);
     for (std::size_t bee = n; bee < 2 * n; ++bee) {
       EXPECT_EQ(onlookers_done.roles[bee], ONLOOKER);
@@ -390,6 +448,13 @@ TEST(Abc, ObserverCanReplayEveryStep) {
       const auto scout = static_cast<std::size_t>(most - trials.begin());  // the lowest index of a tie
       EXPECT_EQ(after.roles[scout], SCOUT);
       EXPECT_EQ(data(after, "source_index")[scout], static_cast<double>(scout));
+      EXPECT_EQ(row(after, "move_from", scout), food_point(scout));  // the abandoned point
+      EXPECT_EQ(data(after, "move_from_fitness")[scout], food_fitness[scout]);
+      EXPECT_EQ(data(after, "move_partner")[scout], -1.0);
+      EXPECT_EQ(row(after, "move_partner_position", scout), food_point(scout));
+      EXPECT_EQ(data(after, "move_dimension")[scout], -1.0);
+      EXPECT_EQ(data(after, "move_kept")[scout], 1.0);
+      EXPECT_EQ(data(after, "move_trials")[scout], 0.0);
       const std::vector<double> x = evaluated(after, scout);
       std::copy(x.begin(), x.end(), food.begin() + static_cast<std::ptrdiff_t>(scout * dims));
       food_fitness[scout] = after.fitness[scout];
@@ -411,6 +476,7 @@ TEST(Abc, ObserverCanReplayEveryStep) {
   EXPECT_GT(fired, 0u);
   EXPECT_GT(ties, 0u);
   EXPECT_GT(at_limit, 0u);
+  EXPECT_GT(moved_again, 0u);
 }
 
 TEST(Abc, EqualMoveCountsAsFailure) {

@@ -80,6 +80,13 @@ Explain recording is opt-in and off by default. With `set_explain(true)` (before
 | `abc` | `food_fitness` | global / F | Objective value of each source, lower is better; not the weight onlookers choose by |
 | `abc` | `trials` | global / F | Failed moves of each source since it last improved or was abandoned |
 | `abc` | `onlooker_shares` | global / F | Each source's share of the lottery by which onlookers choose; adds up to 1 |
+| `abc` | `move_from` | agent / dimensions | The source's point just before the bee's move |
+| `abc` | `move_from_fitness` | agent / 1 | Its objective value then |
+| `abc` | `move_partner` | agent / 1 | The other source used; -1 if none |
+| `abc` | `move_partner_position` | agent / dimensions | That source's point then; without a partner, the same as `move_from` |
+| `abc` | `move_dimension` | agent / 1 | The dimension drawn to be changed; -1 if none |
+| `abc` | `move_kept` | agent / 1 | 1.0 if the source moved to the point tried, else 0.0 |
+| `abc` | `move_trials` | agent / 1 | The source's failed moves right after the move |
 
 ```cpp
 ethorithm::Pso pso;
@@ -97,6 +104,8 @@ To draw where the children of `ga` or `ga_binary` come from, keep the snapshot f
 In `abc`, the agents are the bees and the food sources are in the global channels. Rows 0 to F-1 are the employed bees, each on its own source, and rows F to 2F-1 the onlookers. A bee's position is the point it last tried, which its source took over only if it was better. The channels are up to date at the start of every phase. When a source has been abandoned, the bee in its row has the role `scout` until the next step's `employed` phase has run, and stands on the source's new, random point.
 
 `onlooker_shares` is the chance of each source to be chosen by an onlooker. It is set after the employed bees have moved, so an observer sees it when `onlooker` starts, and it stays as it is until that phase starts again. What the onlookers find therefore does not show in it. Before the first `onlooker` phase it is all zeros. If the weights add up to 0 or to infinity, all sources have the same share.
+
+The `move_*` channels record each bee's last move. Use them rather than two snapshots of the sources: bees move one after another, so when two onlookers choose the same source, the second starts where the first left it. The point tried is the bee's position, its value the bee's fitness, and the source is `source_index`. A bee's row changes only when the bee moves: read the employed bees' moves when `onlooker` starts, and the onlookers' when `scout` starts. A scout's row is overwritten once more when it lands: `move_from` is the abandoned point, partner and dimension are -1, kept is 1 and trials 0. A move that would leave the bounds is clamped to them, so a bee whose source lies on a bound can end where it started. Before the first step, `move_from` is the bee's own point, partner and dimension are -1, kept and trials 0.
 
 `explain_choices` is by far the largest channel: ants * (n-1) * n doubles of 8 bytes. With 20 ants and 1,000 stops that is 20 * 999 * 1,000 * 8 bytes, about 160 MB, and every `population()` snapshot copies it.
 
