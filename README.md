@@ -136,7 +136,7 @@ The Python package needs Python 3.10 or newer, and brings NumPy along.
 There is no release on PyPI yet. Install it from GitHub:
 
 ```bash
-pip install "git+https://github.com/ubaoner/ethorithm.git@v0.8.0#subdirectory=python"
+pip install "git+https://github.com/ubaoner/ethorithm.git@v0.9.0#subdirectory=python"
 ```
 
 `pip` compiles the package, so it needs `git` and a C++17 compiler (GCC 13 or Clang 17, or newer).
