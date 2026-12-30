@@ -116,6 +116,8 @@ TEST(Placement, BadInputNamesTheField) {
        {std::vector<double>{}, {1}, {1, 2, 3}, {NOT_A_NUMBER, 0}, {0, 0, 0, INF}}) {
     expect_refused("layout", [&bad] { placement_trips(THREE_HOMES, bad); });
   }
+  expect_refused("layout", [] { placement_trips(THREE_HOMES, std::vector<double>(2 * MAX_STATIONS + 2, 1.0)); });
+  EXPECT_NO_THROW(placement_trips(THREE_HOMES, std::vector<double>(2 * MAX_STATIONS, 1.0)));
 }
 
 TEST(Placement, TheHiveImprovesALayout) {

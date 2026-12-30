@@ -34,7 +34,8 @@ struct PlacementTrips {
 };
 
 // Every home's trip under one layout. Throws std::invalid_argument, starting with the field's name, for the homes
-// placement_problem refuses, and for a layout that is empty, has an odd number of numbers or one that is not finite.
+// placement_problem refuses, and for a layout that is empty, has an odd number of numbers, more than MAX_STATIONS
+// stations or a number that is not finite.
 PlacementTrips placement_trips(const std::vector<Point2>& homes, const std::vector<double>& layout);
 
 // A made-up town: homes in [0, size] x [0, size] km, in clusters of uneven size. Each cluster gets at least one home,

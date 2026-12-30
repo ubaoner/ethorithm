@@ -1002,7 +1002,7 @@ def test_placement_checks_its_arguments():
             with pytest.raises(ValueError, match="^stations must"):
                 call(stations)
         call(2.0)  # whole floats are fine, as for parameters
-    for layout in ([1], [[0, 0]], [], [NAN, 0]):
+    for layout in ([1], [[0, 0]], [], [NAN, 0], [1] * 202):
         with pytest.raises(ValueError, match="^layout must"):
             ethorithm.placement_trips(HOMES, layout)
     for starts in (0, -1, 1.5, 10_001, 10**18):

@@ -298,7 +298,10 @@ def placement_problem(homes: ArrayLike, stations: SupportsFloat | SupportsIndex)
     """
 
 def placement_trips(homes: ArrayLike, layout: ArrayLike) -> PlacementTrips:
-    """Every home's trip to its nearest station under one layout: x0, y0, x1, y1, ..., shape (2 * stations,)."""
+    """Every home's trip to its nearest station under one layout: x0, y0, x1, y1, ..., shape (2 * stations,).
+
+    1 to 100 stations.
+    """
 
 def make_town(
     homes: SupportsFloat | SupportsIndex,
