@@ -38,6 +38,8 @@ namespace ethorithm {
 //   "food_positions"  global, F * dimensions: the points of the sources, source after source.
 //   "food_fitness"    global, F: the objective value of each source, lower is better. Not the roulette weight.
 //   "trials"          global, F: failed moves of each source since it last improved or was abandoned.
+//   "onlooker_shares" global, F: each source's share of the onlookers' roulette, as set when the last `onlooker` phase
+//                     started; adds up to 1 (within rounding). All 0 before the first.
 // Before the first step nobody has moved yet: employed bee i and onlooker F+i both stand on source i, and trials are 0.
 //
 // During a step everything is up to date at the start of each phase, best() included: at `employed` an observer sees
@@ -73,6 +75,7 @@ class Abc final : public ContinuousOptimizer {
   std::vector<double> food_positions_;  // sources * dims
   std::vector<double> food_fitness_;    // sources
   std::vector<std::size_t> trials_;     // sources
+  std::vector<double> onlooker_shares_;  // sources
   std::vector<double> positions_;       // 2 * sources * dims
   std::vector<double> fitness_;         // 2 * sources
   std::vector<std::uint8_t> roles_;     // 2 * sources

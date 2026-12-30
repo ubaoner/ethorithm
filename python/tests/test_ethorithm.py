@@ -1483,13 +1483,17 @@ def test_population_shapes():
         "explain_raw_tours": (7, 12),
     }
 
-    snapshot = ready("abc", food_sources=6).population()
+    bees = ready("abc", food_sources=6)
+    snapshot = bees.population()
     assert snapshot["positions"].shape == (12, 2)
     channels = snapshot["channels"]
     assert channels["source_index"].shape == (12, 1)
     assert channels["food_positions"].shape == (6, 2)
     assert channels["food_fitness"].shape == channels["trials"].shape == (6,)
     np.testing.assert_allclose(channels["food_fitness"], [sphere(x) for x in channels["food_positions"]])
+    np.testing.assert_array_equal(channels["onlooker_shares"], np.zeros(6))
+    bees.step()
+    assert bees.population()["channels"]["onlooker_shares"].sum() == pytest.approx(1)
 
 
 def test_pheromone_is_indexed_from_to():
