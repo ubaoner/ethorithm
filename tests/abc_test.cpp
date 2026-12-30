@@ -13,6 +13,7 @@
 #include "ethorithm/algorithms/abc.hpp"
 #include "ethorithm/observer.hpp"
 #include "ethorithm/problems/benchmarks.hpp"
+#include "support/bee_hash.hpp"
 
 using namespace ethorithm;
 
@@ -661,3 +662,47 @@ TEST(Abc, UseBeforeInitializeThrows) {
   EXPECT_THROW(abc.population(), std::logic_error);
   EXPECT_THROW(abc.step(), std::logic_error);
 }
+
+// Pinned on 64-bit x86 Linux only: elsewhere, also on Linux for ARM, a compiler may fuse a multiplication and an
+// addition in a move or in the objective.
+#if defined(__linux__) && defined(__x86_64__)
+TEST(Abc, ResultsArePinned) {
+  // Chains the hash over what an observer sees at the start of every phase.
+  class Hasher : public Observer {
+   public:
+    void on_phase(std::string_view, const OptimizerBase& o) override {
+      hash = ethorithm_test::bee_hash(o.population(), hash);
+      ++phases;
+    }
+    std::uint64_t hash = 1469598103934665603ull;
+    std::size_t phases = 0;
+  };
+  struct Golden { bool custom; Seed seed; double best; std::size_t evaluations; std::uint64_t hash; };
+  const Golden golden[] = {
+      {false, 1, 1.1863281751831792e-28, 4020, 7757566848325810316ull},
+      {false, 2, 8.8017593291732949e-29, 4020, 14847371680511429225ull},
+      {true, 1, 0.014778233633030793, 1676, 436054097931812236ull},
+      {true, 2, 0.0043380359475289785, 1671, 8966714031446382012ull},
+  };
+  for (const Golden& g : golden) {
+    SCOPED_TRACE(testing::Message() << (g.custom ? "himmelblau" : "sphere") << " seed " << g.seed);
+    Params params;
+    if (g.custom) params.set("food_sources", 8).set("limit", 5);
+    Hasher hasher;
+    Abc abc;
+    abc.set_observer(&hasher);
+    abc.initialize(g.custom ? benchmarks::himmelblau() : benchmarks::sphere(), params, g.seed);
+    for (int i = 0; i < 100; ++i) {
+      abc.step();
+      hasher.hash = ethorithm_test::bee_hash(abc.population(), hasher.hash);
+    }
+    EXPECT_EQ(hasher.phases, 300u);
+    EXPECT_EQ(abc.best().fitness, g.best);
+    EXPECT_EQ(abc.evaluations(), g.evaluations);
+    EXPECT_EQ(hasher.hash, g.hash);
+    if (g.custom) {
+      EXPECT_GT(abc.evaluations(), 8u + 100u * 16u);  // scouts are part of what is pinned
+    }
+  }
+}
+#endif
