@@ -13,6 +13,9 @@ namespace ethorithm {
 
 namespace {
 
+constexpr double MIN_TOWN_SIZE = 0.001;  // km; homes stand on whole metres
+constexpr int MAX_ATTEMPTS = 100;        // to place a home in the town; in a town of many metres, a few are enough
+
 void check_layout(const std::vector<double>& layout) {
   if (layout.empty() || layout.size() % 2 != 0)
     throw std::invalid_argument("layout must hold two numbers, x and y, for each of one or more stations");
@@ -112,8 +115,8 @@ std::vector<Point2> make_town(std::size_t homes, std::size_t clusters, double si
     throw std::invalid_argument("homes must be between 1 and " + std::to_string(MAX_HOMES));
   if (clusters == 0 || clusters > homes)
     throw std::invalid_argument("clusters must be between 1 and the number of homes");
-  if (!(size > 0.0 && size <= MAX_HOME_COORDINATE))  // refuses NaN too
-    throw std::invalid_argument("size must be above 0 and at most 1000000 km");
+  if (!(size >= MIN_TOWN_SIZE && size <= MAX_HOME_COORDINATE))  // refuses NaN too
+    throw std::invalid_argument("size must be between 0.001 and 1000000 km");
 
   // Only basic arithmetic, not Rng::normal(), which needs the C library's logarithm and cosine: platforms then differ
   // in the last bit at most, which the rounding to metres hides.
@@ -136,12 +139,19 @@ std::vector<Point2> make_town(std::size_t homes, std::size_t clusters, double si
 
   // The sum of three uniform numbers is close to a bell curve: most homes are near the centre of their cluster.
   const auto place_near = [&rng, size](double centre, double spread) {
-    for (;;) {
+    double metres = 0.0;
+    for (int attempt = 0; attempt < MAX_ATTEMPTS; ++attempt) {
       double offset = -1.5;
       for (int i = 0; i < 3; ++i) offset += rng.uniform();
-      const double km = std::round((centre + spread * offset) * 1000.0) / 1000.0;
+      metres = std::round((centre + spread * offset) * 1000.0);
+      const double km = metres / 1000.0;
       if (km >= 0.0 && km <= size) return std::fabs(km);  // not -0
     }
+    // In a town of a few metres, a cluster can have hardly any whole metre in reach: take the nearest one in the town.
+    if (metres < 0.0) return 0.0;
+    double last = std::floor(size * 1000.0);
+    if (last / 1000.0 > size) last -= 1.0;  // the product was rounded up
+    return last / 1000.0;
   };
   std::vector<Point2> town;
   town.reserve(homes);

@@ -1,12 +1,16 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <functional>
+#include <future>
 #include <limits>
 #include <stdexcept>
 #include <string>
+#include <thread>
+#include <utility>
 #include <vector>
 
 #include "ethorithm/algorithms/abc.hpp"
@@ -148,9 +152,40 @@ TEST(MakeTown, ExtremesWork) {
   EXPECT_EQ(make_town(1, 1, 4.0, 1).size(), 1u);
   EXPECT_EQ(make_town(50, 50, 4.0, 1).size(), 50u);
   EXPECT_EQ(make_town(MAX_HOMES, MAX_HOMES, 4.0, 1).size(), MAX_HOMES);
-  for (const double size : {1e-9, 0.0006, 0.7, MAX_HOME_COORDINATE}) {
+  for (const double size : {0.7, MAX_HOME_COORDINATE}) {
     for (const double km : as_numbers(make_town(100, 3, size, 1))) EXPECT_TRUE(km >= 0.0 && km <= size) << km;
   }
+}
+
+// Coordinates are whole metres, so in a town of a metre or two hardly any place is allowed, and below a metre a cluster
+// can have none at all. Runs in a thread of its own: a search for a place that never ends then fails the test.
+TEST(MakeTown, TinyTownsEnd) {
+  std::packaged_task<std::string()> task([] {
+    std::string problems;
+    for (const double size : {0.00099, 1e-9, 0.0006, 0.001, 0.00149, 0.0015, 0.00199, 0.0025, 0.00299}) {
+      for (std::size_t clusters = 1; clusters <= 5; ++clusters) {
+        for (Seed seed = 1; seed <= 200; ++seed) {
+          const std::string call = "size " + std::to_string(size) + " clusters " + std::to_string(clusters) + " seed " +
+                                   std::to_string(seed);
+          try {
+            const std::vector<double> town = as_numbers(make_town(20, clusters, size, seed));
+            if (size < 0.001) problems += "accepted: " + call + "\n";
+            for (const double km : town) {
+              const bool whole = std::fabs(km * 1000.0 - std::round(km * 1000.0)) < 1e-6;
+              if (!(km >= 0.0 && km <= size && whole)) problems += "home at " + std::to_string(km) + ": " + call + "\n";
+            }
+          } catch (const std::invalid_argument&) {
+            if (size >= 0.001) problems += "refused: " + call + "\n";
+          }
+        }
+      }
+    }
+    return problems;
+  });
+  std::future<std::string> result = task.get_future();
+  std::thread(std::move(task)).detach();
+  ASSERT_EQ(result.wait_for(std::chrono::seconds(20)), std::future_status::ready) << "make_town does not end";
+  EXPECT_EQ(result.get(), "");
 }
 
 TEST(MakeTown, BadInputNamesTheField) {
@@ -158,7 +193,7 @@ TEST(MakeTown, BadInputNamesTheField) {
   expect_refused("homes", [] { make_town(MAX_HOMES + 1, 1, 4.0, 1); });
   expect_refused("clusters", [] { make_town(10, 0, 4.0, 1); });
   expect_refused("clusters", [] { make_town(10, 11, 4.0, 1); });
-  for (const double bad : {0.0, -1.0, NOT_A_NUMBER, INF, 1.001e6}) {
+  for (const double bad : {0.0, -1.0, 0.00099, NOT_A_NUMBER, INF, 1.001e6}) {
     SCOPED_TRACE(bad);
     expect_refused("size", [bad] { make_town(10, 1, bad, 1); });
   }
