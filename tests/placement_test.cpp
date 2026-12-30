@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <future>
 #include <limits>
@@ -175,6 +176,21 @@ TEST(MakeTown, ExtremesWork) {
   for (const double size : {0.7, MAX_HOME_COORDINATE}) {
     for (const double km : as_numbers(make_town(100, 3, size, 1))) EXPECT_TRUE(km >= 0.0 && km <= size) << km;
   }
+}
+
+// Runs on every platform. In the second town, one home moves by a metre if a compiler is free to round a product and a
+// sum once or twice, as it likes.
+TEST(MakeTown, SameTownOnEveryPlatform) {
+  const auto hash = [](const std::vector<Point2>& town) {
+    std::uint64_t h = 1469598103934665603ull;  // FNV-1a over the metres
+    for (const double km : as_numbers(town)) {
+      h ^= static_cast<std::uint64_t>(std::llround(km * 1000.0));
+      h *= 1099511628211ull;
+    }
+    return h;
+  };
+  EXPECT_EQ(hash(make_town(300, 5, 4.0, 1)), 102900826906487900ull);
+  EXPECT_EQ(hash(make_town(MAX_HOMES, 5, MAX_HOME_COORDINATE, 68)), 10290084746162751060ull);
 }
 
 // Coordinates are whole metres, so in a town of a metre or two hardly any place is allowed, and below a metre a cluster

@@ -121,9 +121,14 @@ std::vector<Point2> make_town(std::size_t homes, std::size_t clusters, double si
   if (!(size >= MIN_TOWN_SIZE && size <= MAX_HOME_COORDINATE))  // refuses NaN too
     throw std::invalid_argument("size must be between 0.001 and 1000000 km");
 
-  // Only basic arithmetic, not Rng::normal(), which needs the C library's logarithm and cosine: platforms then differ
-  // in the last bit at most, which the rounding to metres hides.
+  // The same town on every platform: only operations with one correct result, so not Rng::normal(), which needs the C
+  // library's logarithm and cosine. Compilers may turn a * b + c into one rounding instead of two, even across
+  // statements, and that can move a home by a metre. So nothing here adds to a product but std::fma, which always rounds
+  // once. Rng::uniform(lo, hi) is such a sum too.
   Rng rng(seed);
+  const auto share_of_size = [&rng, size](double lo, double hi) {
+    return size * std::fma(hi - lo, rng.uniform(), lo);
+  };
   struct Cluster {
     Point2 centre;
     double spread;
@@ -132,9 +137,9 @@ std::vector<Point2> make_town(std::size_t homes, std::size_t clusters, double si
   std::vector<double> cumulative;  // running sums of 1, 1/2, 1/3, ...: the clusters' shares of the homes
   double total = 0.0;
   for (std::size_t c = 0; c < clusters; ++c) {
-    const double x = size * rng.uniform(0.15, 0.85);
-    const double y = size * rng.uniform(0.15, 0.85);
-    const double spread = size * rng.uniform(0.08, 0.16);
+    const double x = share_of_size(0.15, 0.85);
+    const double y = share_of_size(0.15, 0.85);
+    const double spread = share_of_size(0.08, 0.16);
     places.push_back({{x, y}, spread});
     total += 1.0 / static_cast<double>(c + 1);
     cumulative.push_back(total);
@@ -146,7 +151,7 @@ std::vector<Point2> make_town(std::size_t homes, std::size_t clusters, double si
     for (int attempt = 0; attempt < MAX_ATTEMPTS; ++attempt) {
       double offset = -1.5;
       for (int i = 0; i < 3; ++i) offset += rng.uniform();
-      metres = std::round((centre + spread * offset) * 1000.0);
+      metres = std::round(std::fma(spread, offset, centre) * 1000.0);
       const double km = metres / 1000.0;
       if (km >= 0.0 && km <= size) return std::fabs(km);  // not -0
     }

@@ -41,8 +41,8 @@ struct PlacementTrips {
 PlacementTrips placement_trips(const std::vector<Point2>& homes, const std::vector<double>& layout);
 
 // A made-up town: homes in [0, size] x [0, size] km, in clusters of uneven size. Each cluster gets at least one home,
-// and the first ones tend to be the largest. Clusters can overlap. Coordinates are rounded to whole metres, so that the
-// same seed gives the same town on every platform.
+// and the first ones tend to be the largest. Clusters can overlap. Coordinates are whole metres, and the same seed
+// gives the same town on every platform and compiler (with IEEE 754 doubles, and without options such as -ffast-math).
 //
 // Throws std::invalid_argument, starting with the field's name, for: no homes or more than MAX_HOMES; no clusters or
 // more than homes; a size below 0.001 (one metre) or beyond MAX_HOME_COORDINATE.
