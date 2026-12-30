@@ -6,6 +6,7 @@ The [README](../README.md) shows what the library is for and how to install it. 
 - [Snapshots](#snapshots)
 - [Explain recording](#explain-recording)
 - [Yes/no problems](#yesno-problems)
+- [Place stations](#place-stations)
 - [Road networks](#road-networks)
 - [Stop pools](#stop-pools)
 - [TSPLIB maps](#tsplib-maps)
@@ -246,6 +247,40 @@ Left out, `penalty` is twice the largest value (1 if all values are 0). That kee
 Weights and the limit are whole numbers, so that sums are exact and a load at the limit is never a rounding question. For fractions, use a smaller unit, such as grams instead of kilograms. There are 1 to 10,000 parcels, each weighing 0 to `MAX_PARCEL_WEIGHT` (1,000,000,000). Values are finite and not negative, with a finite sum. The limit is not negative. A penalty is finite, above 0, and only allowed with the penalty rule. Anything else throws `std::invalid_argument`.
 
 `exact::solve_knapsack(weights, values, limit)` finds the most valuable load within the limit by dynamic programming over weight. It takes at most `exact::MAX_EXACT_ITEMS` (64) parcels, and the smaller of the limit and the total weight must be at most `exact::MAX_EXACT_LIMIT` (500,000). Beyond that it throws; it never approximates, so `proven` is true in every result.
+
+## Place stations
+
+Where should a town put its fire stations, shops or playgrounds, so that the average trip from a home to the nearest one is shortest? `placement_problem(homes, stations)` is that question as a `ContinuousProblem`, for the optimizers that search for numbers: `abc`, `pso` and `ga`. A layout of the stations is the list `x0, y0, x1, y1, ...`, in kilometres, and its value is the average trip. Trips are straight lines.
+
+`placement_trips(homes, layout)` tells what a layout means for every home:
+
+```cpp
+#include <ethorithm/ethorithm.hpp>
+#include <iostream>
+#include <vector>
+
+int main() {
+  const std::vector<ethorithm::Point2> homes = {{0, 0}, {3, 4}, {6, 8}};
+  const ethorithm::PlacementTrips trips = ethorithm::placement_trips(homes, {0, 0, 6, 8});  // two stations
+  for (std::size_t i = 0; i < homes.size(); ++i) {
+    std::cout << "home " << i << ": station " << trips.nearest[i] << ", " << trips.km[i] << " km\n";
+  }
+  std::cout << "average " << trips.average << " km, longest " << trips.longest << " km\n";
+}
+```
+
+It prints:
+
+```text
+home 0: station 0, 0 km
+home 1: station 0, 5 km
+home 2: station 1, 0 km
+average 1.66667 km, longest 5 km
+```
+
+A home as far from one station as from another counts for the one with the lower number. `average` is the problem's value of the same layout, to the last bit.
+
+The search stays in the box around all homes, because no place outside it is better. If all homes agree in one direction, such as on one straight street, the box gets half a kilometre either way. There are 1 to `MAX_HOMES` (100,000) homes with coordinates up to `MAX_HOME_COORDINATE` (1,000,000 km) either way, and 1 to `MAX_STATIONS` (100) stations. Anything else throws `std::invalid_argument`.
 
 ## Road networks
 
