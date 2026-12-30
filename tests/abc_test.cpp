@@ -266,7 +266,9 @@ TEST(Abc, ChannelsBeforeFirstStep) {
   expect_channel("food_positions", ChannelScope::Global, 18);
   expect_channel("food_fitness", ChannelScope::Global, 6);
   expect_channel("trials", ChannelScope::Global, 6);
+  expect_channel("onlooker_shares", ChannelScope::Global, 6);
   EXPECT_EQ(data(pop, "trials"), std::vector<double>(6, 0.0));
+  EXPECT_EQ(data(pop, "onlooker_shares"), std::vector<double>(6, 0.0));
   for (std::size_t bee = 0; bee < 12; ++bee) {
     const std::size_t source = bee % 6;
     EXPECT_EQ(pop.roles[bee], bee < 6 ? EMPLOYED : ONLOOKER);
@@ -587,6 +589,65 @@ TEST(Abc, OnlookerWeightsAreTakenWhenThePhaseStarts) {
   const double p = 1.0 / static_cast<double>(n);
   const auto followers = static_cast<double>(std::count(sources.begin() + 1, sources.end(), sources[0]));
   EXPECT_NEAR(followers / static_cast<double>(n - 1), p, tolerance(p * (1.0 - p), n - 1));
+}
+
+TEST(Abc, OnlookerSharesAreTheLottery) {
+  struct Case {
+    std::vector<double> values;
+    std::vector<double> shares;
+  };
+  const std::vector<Case> cases = {
+      {{0.0, 1.0, 3.0}, {4.0 / 7.0, 2.0 / 7.0, 1.0 / 7.0}},
+      {{-1.0, 0.0}, {2.0 / 3.0, 1.0 / 3.0}},
+      {{0.0, INF}, {1.0, 0.0}},
+      {{INF, INF, INF}, {1.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0}},   // total 0
+      {{0.0, -INF, 1.0, 3.0}, {0.25, 0.25, 0.25, 0.25}},      // total not finite
+  };
+  for (std::size_t c = 0; c < cases.size(); ++c) {
+    SCOPED_TRACE(testing::Message() << "case " << c);
+    const std::size_t n = cases[c].values.size();
+    Abc abc;
+    abc.initialize(fixed_values(cases[c].values), Params().set("food_sources", static_cast<double>(n)), 1);
+    abc.step();
+    const Population pop = abc.population();
+    ASSERT_NE(pop.channel("onlooker_shares"), nullptr);
+    ASSERT_EQ(data(pop, "onlooker_shares").size(), n);
+    for (std::size_t i = 0; i < n; ++i) {
+      EXPECT_DOUBLE_EQ(data(pop, "onlooker_shares")[i], cases[c].shares[i]) << "source " << i;
+    }
+  }
+}
+
+TEST(Abc, SharesAreReadyWhenTheOnlookersStart) {
+  const std::size_t n = 5;
+  Abc abc;
+  abc.initialize(benchmarks::rastrigin(), Params().set("food_sources", 5).set("limit", 3), 1);
+  ASSERT_NE(abc.population().channel("onlooker_shares"), nullptr);
+  std::vector<double> last(n, 0.0);
+  std::size_t outdated = 0;  // steps in which the sources' values changed after the draw
+  for (int s = 0; s < 100; ++s) {
+    SCOPED_TRACE(testing::Message() << "step " << s);
+    SnapshotRecorder rec;
+    abc.set_observer(&rec);
+    abc.step();
+    abc.set_observer(nullptr);
+    const Population after = abc.population();
+    ASSERT_EQ(rec.at_phase.size(), 3u);
+    EXPECT_EQ(data(rec.at_phase[0], "onlooker_shares"), last);
+
+    const std::vector<double> values = data(rec.at_phase[1], "food_fitness");
+    std::vector<double> weights;
+    for (double f : values) weights.push_back(1.0 / (1.0 + f));  // rastrigin is never negative
+    const std::vector<double> shares = data(rec.at_phase[1], "onlooker_shares");
+    for (std::size_t i = 0; i < n; ++i) EXPECT_DOUBLE_EQ(shares[i], weights[i] / total(weights)) << "source " << i;
+    EXPECT_NEAR(total(shares), 1.0, 1e-12);
+
+    EXPECT_EQ(data(rec.at_phase[2], "onlooker_shares"), shares);
+    EXPECT_EQ(data(after, "onlooker_shares"), shares);
+    if (data(after, "food_fitness") != values) ++outdated;
+    last = shares;
+  }
+  EXPECT_GT(outdated, 0u);
 }
 
 TEST(Abc, SourcesStartAnywhereInTheBounds) {

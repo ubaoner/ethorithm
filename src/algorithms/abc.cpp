@@ -44,6 +44,7 @@ Population Abc::population() const {
   pop.channels.push_back({"food_positions", ChannelScope::Global, sources_ * dims_, food_positions_});
   pop.channels.push_back({"food_fitness", ChannelScope::Global, sources_, food_fitness_});
   pop.channels.push_back({"trials", ChannelScope::Global, sources_, numbers(trials_)});
+  pop.channels.push_back({"onlooker_shares", ChannelScope::Global, sources_, onlooker_shares_});
   return pop;
 }
 
@@ -109,6 +110,7 @@ void Abc::do_initialize(const ResolvedParams& params) {
   food_positions_.assign(sources_ * dims_, 0.0);
   food_fitness_.assign(sources_, 0.0);
   trials_.assign(sources_, 0);
+  onlooker_shares_.assign(sources_, 0.0);
   positions_.assign(2 * sources_ * dims_, 0.0);
   fitness_.assign(2 * sources_, 0.0);
   roles_.assign(2 * sources_, EMPLOYED);
@@ -131,18 +133,25 @@ void Abc::do_step() {
     try_move(i, i);
   }
 
-  announce("onlooker");
-  std::vector<double> cumulative(sources_);
+  // Before the announcement, so that an observer sees the shares the onlookers are about to draw by.
+  std::vector<double> weights(sources_), cumulative(sources_);
   double total = 0.0;
   for (std::size_t i = 0; i < sources_; ++i) {
     const double f = food_fitness_[i];
-    total += f >= 0.0 ? 1.0 / (1.0 + f) : 1.0 + std::fabs(f);
+    weights[i] = f >= 0.0 ? 1.0 / (1.0 + f) : 1.0 + std::fabs(f);
+    total += weights[i];
     cumulative[i] = total;
   }
   const bool usable = total > 0.0 && std::isfinite(total);
   for (std::size_t i = 0; i < sources_; ++i) {
+    onlooker_shares_[i] = usable ? weights[i] / total : 1.0 / static_cast<double>(sources_);
+  }
+
+  announce("onlooker");
+  for (std::size_t i = 0; i < sources_; ++i) {
     std::size_t source = 0;
     if (usable) {
+      // Drawn from the running sums, not from the shares, which are rounded.
       // Below the total even if the product rounds up to it, so there is always a source above the draw.
       const double draw = std::min(rng().uniform() * total, std::nextafter(total, 0.0));
       // The first source whose running sum is above the draw; one without weight never is.

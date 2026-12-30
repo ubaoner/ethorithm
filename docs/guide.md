@@ -79,6 +79,7 @@ Explain recording is opt-in and off by default. With `set_explain(true)` (before
 | `abc` | `food_positions` | global / F * dimensions | The points of the F = `food_sources` sources, source after source |
 | `abc` | `food_fitness` | global / F | Objective value of each source, lower is better; not the weight onlookers choose by |
 | `abc` | `trials` | global / F | Failed moves of each source since it last improved or was abandoned |
+| `abc` | `onlooker_shares` | global / F | Each source's share of the lottery by which onlookers choose; adds up to 1 |
 
 ```cpp
 ethorithm::Pso pso;
@@ -94,6 +95,8 @@ Once explain is on and the optimizer is initialized, all its `explain_*` channel
 To draw where the children of `ga` or `ga_binary` come from, keep the snapshot from before the step, because `parents` refers to its rows. Or read `population()` in an observer when `evaluate` starts: until `replacement` has run, `chromosome`, positions, fitness and roles are still the old population's, while the other three channels already describe the children. The new roles appear only after `replacement`. Use them to find the elites: an agent that points to itself need not be one, because a child can have the same parent twice, and that parent can be its own row. Before the first step, every agent points to itself.
 
 In `abc`, the agents are the bees and the food sources are in the global channels. Rows 0 to F-1 are the employed bees, each on its own source, and rows F to 2F-1 the onlookers. A bee's position is the point it last tried, which its source took over only if it was better. The channels are up to date at the start of every phase. When a source has been abandoned, the bee in its row has the role `scout` until the next step's `employed` phase has run, and stands on the source's new, random point.
+
+`onlooker_shares` is the chance of each source to be chosen by an onlooker. It is set after the employed bees have moved, so an observer sees it when `onlooker` starts, and it stays as it is until that phase starts again. What the onlookers find therefore does not show in it. Before the first `onlooker` phase it is all zeros. If the weights add up to 0 or to infinity, all sources have the same share.
 
 `explain_choices` is by far the largest channel: ants * (n-1) * n doubles of 8 bytes. With 20 ants and 1,000 stops that is 20 * 999 * 1,000 * 8 bytes, about 160 MB, and every `population()` snapshot copies it.
 

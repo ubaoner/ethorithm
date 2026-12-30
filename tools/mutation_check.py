@@ -104,6 +104,8 @@ ALTERATIONS = (
      "if (partner >= source) ++partner;", "if (partner > source) ++partner;"),
     ("abc scout comes one failure early", ABC,
      "if (trials_[worn] > limit_) {", "if (trials_[worn] >= limit_) {"),
+    ("abc publishes running sums as shares", ABC,
+     "usable ? weights[i] / total", "usable ? cumulative[i] / total"),
     ("tour length leaves out the closing leg", TOUR,
      "for (std::size_t k = 0; k < n; ++k) total +=", "for (std::size_t k = 0; k + 1 < n; ++k) total +="),
     ("2-opt reverses one stop too few", TOUR,
