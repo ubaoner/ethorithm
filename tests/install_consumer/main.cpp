@@ -1,3 +1,4 @@
+#include <cstddef>
 #include <cstdint>
 #include <iostream>
 #include <sstream>
@@ -70,5 +71,11 @@ int main() {
   const auto load = ethorithm::exact::solve_knapsack(weights, values, 50);
   std::cout << "van: " << -packer->best().fitness << ", proven best " << load.value << "\n";
   if (packer->best().fitness != -102.0 || load.value != 102.0 || !load.proven) return 1;
+
+  // v0.10.0: the trips of three homes to two stations. The middle one is 5 km from both.
+  const auto trips = ethorithm::placement_trips({{0, 0}, {3, 4}, {6, 8}}, {0, 0, 6, 8});
+  std::cout << "trips: average " << trips.average << " km, longest " << trips.longest << " km\n";
+  if (trips.nearest != std::vector<std::size_t>{0, 0, 1} || trips.longest != 5.0) return 1;
+  if (trips.average < 1.666 || trips.average > 1.667) return 1;
   return 0;
 }
