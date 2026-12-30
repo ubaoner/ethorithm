@@ -97,6 +97,10 @@ value: 102  proven best: 102
 
 The value is negated because lower is better. This run finds the best load. Another van or seed can end below it, and the exact solver tells you. [docs/benchmarks.md](docs/benchmarks.md#yesno-problems) shows how often the best load is found on random vans. For a score of your own, see [the guide](docs/guide.md#yesno-problems).
 
+## Place stations
+
+Where should three playgrounds go so that the average trip from a home to the nearest one is shortest? `placement_problem` is that question, for `abc`, `pso` or `ga`. `make_town` makes up a town to try it on, and `kmeans_placement` gives a simple rule to compare with. [The guide](docs/guide.md#place-stations) shows how, and [examples/place_playgrounds.cpp](examples/place_playgrounds.cpp) is a complete program.
+
 ## Install
 
 With `FetchContent`:
@@ -105,7 +109,7 @@ With `FetchContent`:
 include(FetchContent)
 FetchContent_Declare(ethorithm
   GIT_REPOSITORY https://github.com/ubaoner/ethorithm.git
-  GIT_TAG v0.9.0)
+  GIT_TAG v0.10.0)
 FetchContent_MakeAvailable(ethorithm)
 target_link_libraries(my_app PRIVATE ethorithm::ethorithm)
 ```
@@ -122,7 +126,7 @@ cmake --build build-install && cmake --install build-install
 ```
 
 ```cmake
-find_package(ethorithm 0.9 REQUIRED)
+find_package(ethorithm 0.10 REQUIRED)
 target_link_libraries(my_app PRIVATE ethorithm::ethorithm)
 ```
 
@@ -136,7 +140,7 @@ The Python package needs Python 3.10 or newer, and brings NumPy along.
 There is no release on PyPI yet. Install it from GitHub:
 
 ```bash
-pip install "git+https://github.com/ubaoner/ethorithm.git@v0.9.0#subdirectory=python"
+pip install "git+https://github.com/ubaoner/ethorithm.git@v0.10.0#subdirectory=python"
 ```
 
 `pip` compiles the package, so it needs `git` and a C++17 compiler (GCC 13 or Clang 17, or newer).
@@ -208,9 +212,9 @@ sudo apt install -y clang lld
 
 ## More
 
-- [examples/](examples/): small programs to copy from: [a tour](examples/solve_tour.cpp), [your own function](examples/custom_function.cpp), [a street network](examples/street_network.cpp), [packing a van](examples/pack_van.cpp) and [the picture above](examples/draw_tour.cpp).
+- [examples/](examples/): small programs to copy from: [a tour](examples/solve_tour.cpp), [your own function](examples/custom_function.cpp), [a street network](examples/street_network.cpp), [packing a van](examples/pack_van.cpp), [placing playgrounds](examples/place_playgrounds.cpp) and [the picture above](examples/draw_tour.cpp).
 - [python/README.md](python/README.md): the Python package.
-- [docs/guide.md](docs/guide.md): observers, explain recording, yes/no problems, road networks, exact solvers, bounds and WebAssembly.
+- [docs/guide.md](docs/guide.md): observers, explain recording, yes/no problems, placing stations, road networks, exact solvers, bounds and WebAssembly.
 - [docs/benchmarks.md](docs/benchmarks.md): tour quality and time, how often `ga_binary` packs the best load, and how to measure them.
 - [CONTRIBUTING.md](CONTRIBUTING.md): how to contribute.
 

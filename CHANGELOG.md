@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.10.0
+
+- `abc` always publishes what every bee's last move was, in seven new channels: `move_from`, `move_from_fitness`, `move_partner`, `move_partner_position`, `move_dimension`, `move_kept` and `move_trials`. Two snapshots of the sources cannot show it, because bees move one after another.
+- `abc` always publishes `onlooker_shares`, each source's share of the lottery by which the onlookers choose. An observer sees it when `onlooker` starts.
+- Add `placement_problem`, "place the stations": where should stations go so that the average straight-line trip from a home to its nearest one is shortest? `placement_trips` gives every home's station and trip, the average and the longest.
+- Add `make_town`, a made-up town with homes in clusters of uneven size. The same seed gives the same town on every platform.
+- Add `heuristics::kmeans_placement`: stations at the centres of the groups of homes that k-means finds, a simple rule to compare with.
+- The Python package has them too: the channels, `placement_problem`, `placement_trips` and its result `PlacementTrips`, `make_town` and `kmeans_placement`. A `ContinuousProblem` made by `placement_problem` calls no Python code, so stepping it lets other threads run.
+- Add the example `examples/place_playgrounds.cpp`.
+- The results of `abc` are unchanged, and a test now pins them.
+
 ## 0.9.0
 
 - Add yes/no problems: `BinaryProblem` is a number of choices and a score to minimise, a new kind beside continuous and graph problems (`ProblemKind::Binary`). `make_binary` makes its optimizers.
