@@ -280,7 +280,7 @@ average 1.66667 km, longest 5 km
 
 A home as far from one station as from another counts for the one with the lower number. `average` is the problem's value of the same layout, to the last bit.
 
-To try it out, `make_town(homes, clusters, size, seed)` makes up a town of `size` by `size` kilometres, with the homes in clusters of uneven size. Homes stand on whole metres, so `size` is at least 0.001. The same seed gives the same town on every platform. `heuristics::kmeans_placement(homes, stations, seed)` gives a simple rule to compare with: a station at the centre of each group of homes that k-means finds, the best of 10 starts.
+To try it out, `make_town(homes, clusters, size, seed)` makes up a town of `size` by `size` kilometres, with the homes in clusters of uneven size. Homes stand on whole metres, so `size` is at least 0.001. The same seed gives the same town on every platform. `heuristics::kmeans_placement(homes, stations, seed)` gives a simple rule to compare with: a station at the centre of each group of homes that k-means finds, the best of 10 starts. A fourth argument sets another number of starts, up to `heuristics::MAX_KMEANS_STARTS` (10,000).
 
 ```cpp
 #include <ethorithm/ethorithm.hpp>

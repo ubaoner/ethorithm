@@ -10,6 +10,8 @@
 namespace ethorithm {
 namespace heuristics {
 
+constexpr std::size_t MAX_KMEANS_STARTS = 10'000;
+
 // Stations at the centres of the groups of homes that k-means finds: the best of `starts` runs by the sum of squared
 // distances. The result is a layout as in problems/placement.hpp, stations ordered by x, then y.
 //
@@ -19,7 +21,7 @@ namespace heuristics {
 // all its homes keeps its centre. The same seed gives the same layout on the same build.
 //
 // Throws std::invalid_argument, starting with the field's name, for: homes that placement_problem refuses; no stations,
-// more than MAX_STATIONS or more than homes; no starts.
+// more than MAX_STATIONS or more than homes; no starts or more than MAX_KMEANS_STARTS.
 std::vector<double> kmeans_placement(const std::vector<Point2>& homes, std::size_t stations, Seed seed,
                                      std::size_t starts = 10);
 

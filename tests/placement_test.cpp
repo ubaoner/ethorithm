@@ -273,4 +273,6 @@ TEST(KmeansPlacement, BadInputNamesTheField) {
   expect_refused("stations", [] { heuristics::kmeans_placement(THREE_HOMES, 4, 1); });
   expect_refused("stations", [] { heuristics::kmeans_placement(std::vector<Point2>(200, Point2{1, 1}), 101, 1); });
   expect_refused("starts", [] { heuristics::kmeans_placement(THREE_HOMES, 1, 1, 0); });
+  expect_refused("starts", [] { heuristics::kmeans_placement(THREE_HOMES, 1, 1, 10'001); });
+  EXPECT_NO_THROW(heuristics::kmeans_placement(THREE_HOMES, 1, 1, 10'000));
 }

@@ -22,6 +22,7 @@
 #include <utility>
 #include <vector>
 
+#include "ethorithm/detail/kmeans.hpp"
 #include "ethorithm/ethorithm.hpp"
 
 namespace py = pybind11;
@@ -525,15 +526,22 @@ py::array make_town(py::handle homes, py::handle clusters, py::handle size, py::
 }
 
 py::array kmeans_placement(py::handle homes, py::handle stations, py::handle seed, py::handle starts) {
-  const std::vector<et::Point2> places = as_points(homes, "homes");
+  std::vector<et::Point2> places = as_points(homes, "homes");
   const std::size_t station_count = as_count(stations, "stations");
   const std::uint64_t seed_value = as_unsigned(seed, "seed");
   const std::size_t start_count = as_count(starts, "starts");
-  std::vector<double> layout;
-  {
-    const Unlocked unlocked;
-    layout = et::heuristics::kmeans_placement(places, station_count, seed_value, start_count);
+  et::detail::KmeansStarts runs(std::move(places), station_count, seed_value, start_count);
+  while (!runs.done()) {
+    {
+      const Unlocked unlocked;
+      const auto until = Clock::now() + SLICE;
+      do {
+        runs.next();
+      } while (!runs.done() && Clock::now() < until);
+    }
+    check_signals();
   }
+  const std::vector<double> layout = runs.layout();
   return to_array(layout, {layout.size()});
 }
 
