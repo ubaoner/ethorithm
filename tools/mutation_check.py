@@ -31,6 +31,7 @@ PSO = "src/algorithms/pso.cpp"
 BREEDING = "src/detail/bit_breeding.cpp"
 ABC = "src/algorithms/abc.cpp"
 GA_BINARY = "src/algorithms/ga_binary.cpp"
+PLACEMENT_HEURISTICS = "src/heuristics/placement_heuristics.cpp"
 KNAPSACK = "src/problems/knapsack.cpp"
 KNAPSACK_EXACT = "src/exact/knapsack_exact.cpp"
 
@@ -110,6 +111,8 @@ ALTERATIONS = (
      "record_start(bee, from, food_fitness_[source]);", "record_start(bee, x, fitness);"),
     ("abc records its own source as the partner's place", ABC,
      "record_partner(bee, partner, other, d);", "record_partner(bee, partner, from, d);"),
+    ("k-means keeps the worst start", PLACEMENT_HEURISTICS,
+     "run.squares < best.squares", "run.squares > best.squares"),
     ("tour length leaves out the closing leg", TOUR,
      "for (std::size_t k = 0; k < n; ++k) total +=", "for (std::size_t k = 0; k + 1 < n; ++k) total +="),
     ("2-opt reverses one stop too few", TOUR,

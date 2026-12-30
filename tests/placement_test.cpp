@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "ethorithm/algorithms/abc.hpp"
+#include "ethorithm/heuristics/placement_heuristics.hpp"
 #include "ethorithm/problems/placement.hpp"
 #include "ethorithm/rng.hpp"
 
@@ -31,6 +32,12 @@ std::vector<Point2> scattered_homes(std::size_t count, Seed seed) {
     homes.push_back({x, y});
   }
   return homes;
+}
+
+std::vector<double> as_numbers(const std::vector<Point2>& homes) {
+  std::vector<double> numbers;
+  for (const Point2& home : homes) numbers.insert(numbers.end(), {home.x, home.y});
+  return numbers;
 }
 
 // The call throws std::invalid_argument, and the message starts with the field's name.
@@ -113,4 +120,122 @@ TEST(Placement, TheHiveImprovesALayout) {
   const std::vector<double> start = abc.population().channel("food_fitness")->data;
   for (int s = 0; s < 100; ++s) abc.step();
   EXPECT_LT(abc.best().fitness, *std::min_element(start.begin(), start.end()));
+}
+
+TEST(MakeTown, HomesAreInUnevenClusters) {
+  for (Seed seed = 1; seed <= 5; ++seed) {
+    SCOPED_TRACE(testing::Message() << "seed " << seed);
+    const std::vector<Point2> town = make_town(300, 5, 4.0, seed);
+    ASSERT_EQ(town.size(), 300u);
+    for (const double km : as_numbers(town)) {
+      EXPECT_TRUE(km >= 0.0 && km <= 4.0) << km;
+      EXPECT_NEAR(km * 1000.0, std::round(km * 1000.0), 1e-6);  // whole metres
+    }
+    std::vector<std::size_t> squares(16, 0);  // 1 km each
+    for (const Point2& home : town) {
+      const auto column = std::min<std::size_t>(static_cast<std::size_t>(home.x), 3);
+      const auto line = std::min<std::size_t>(static_cast<std::size_t>(home.y), 3);
+      ++squares[line * 4 + column];
+    }
+    EXPECT_GE(static_cast<double>(*std::max_element(squares.begin(), squares.end())), 3.0 * 300.0 / 16.0);
+
+    EXPECT_EQ(as_numbers(make_town(300, 5, 4.0, seed)), as_numbers(town));
+    EXPECT_NE(as_numbers(make_town(300, 5, 4.0, seed + 1)), as_numbers(town));
+  }
+}
+
+TEST(MakeTown, ExtremesWork) {
+  EXPECT_EQ(make_town(1, 1, 4.0, 1).size(), 1u);
+  EXPECT_EQ(make_town(50, 50, 4.0, 1).size(), 50u);
+  EXPECT_EQ(make_town(MAX_HOMES, MAX_HOMES, 4.0, 1).size(), MAX_HOMES);
+  for (const double size : {1e-9, 0.0006, 0.7, MAX_HOME_COORDINATE}) {
+    for (const double km : as_numbers(make_town(100, 3, size, 1))) EXPECT_TRUE(km >= 0.0 && km <= size) << km;
+  }
+}
+
+TEST(MakeTown, BadInputNamesTheField) {
+  expect_refused("homes", [] { make_town(0, 1, 4.0, 1); });
+  expect_refused("homes", [] { make_town(MAX_HOMES + 1, 1, 4.0, 1); });
+  expect_refused("clusters", [] { make_town(10, 0, 4.0, 1); });
+  expect_refused("clusters", [] { make_town(10, 11, 4.0, 1); });
+  for (const double bad : {0.0, -1.0, NOT_A_NUMBER, INF, 1.001e6}) {
+    SCOPED_TRACE(bad);
+    expect_refused("size", [bad] { make_town(10, 1, bad, 1); });
+  }
+}
+
+// Two pairs of homes far apart. The groups {(0,0), (10,0)} and {(0,2), (10,2)} are stable as well, but bad, so a single
+// start can end there.
+TEST(KmeansPlacement, KeepsTheBestStart) {
+  for (Seed seed = 1; seed <= 20; ++seed) {
+    EXPECT_EQ(heuristics::kmeans_placement({{0, 0}, {0, 2}, {10, 0}, {10, 2}}, 2, seed),
+              (std::vector<double>{0, 1, 10, 1}))
+        << "seed " << seed;
+  }
+}
+
+TEST(KmeansPlacement, OneStationIsTheMeanOfAllHomes) {
+  const std::vector<Point2> homes = scattered_homes(50, 1);
+  double x = 0.0, y = 0.0;
+  for (const Point2& home : homes) {
+    x += home.x / 50.0;
+    y += home.y / 50.0;
+  }
+  const std::vector<double> layout = heuristics::kmeans_placement(homes, 1, 1);
+  ASSERT_EQ(layout.size(), 2u);
+  EXPECT_NEAR(layout[0], x, 1e-12);
+  EXPECT_NEAR(layout[1], y, 1e-12);
+}
+
+TEST(KmeansPlacement, EveryStationIsTheCentreOfItsHomes) {
+  for (Seed seed = 1; seed <= 5; ++seed) {
+    SCOPED_TRACE(testing::Message() << "seed " << seed);
+    const std::vector<Point2> town = make_town(300, 5, 4.0, seed);
+    const std::vector<double> layout = heuristics::kmeans_placement(town, 4, seed);
+    ASSERT_EQ(layout.size(), 8u);
+    const PlacementTrips trips = placement_trips(town, layout);
+    for (std::size_t s = 0; s < 4; ++s) {
+      double x = 0.0, y = 0.0, count = 0.0;
+      for (std::size_t i = 0; i < town.size(); ++i) {
+        if (trips.nearest[i] != s) continue;
+        x += town[i].x;
+        y += town[i].y;
+        ++count;
+      }
+      ASSERT_GT(count, 0.0);
+      EXPECT_NEAR(layout[2 * s], x / count, 1e-9);
+      EXPECT_NEAR(layout[2 * s + 1], y / count, 1e-9);
+      if (s > 0) {
+        EXPECT_LE(layout[2 * s - 2], layout[2 * s]);  // ordered by x
+      }
+    }
+    EXPECT_EQ(heuristics::kmeans_placement(town, 4, seed), layout);
+  }
+}
+
+TEST(KmeansPlacement, StationsAreOrderedByXThenY) {
+  EXPECT_EQ(heuristics::kmeans_placement({{2, 1}, {1, 5}, {1, 3}}, 3, 1), (std::vector<double>{1, 3, 1, 5, 2, 1}));
+}
+
+TEST(KmeansPlacement, AStationForEveryPlaceLeavesNoTrips) {
+  // Four places, some with several homes. The mean of equal numbers must be that number.
+  const std::vector<Point2> homes = {{0.1, 0.7}, {0.1, 0.7}, {0.1, 0.7}, {1.3, 2.9},
+                                     {3.3, 0.3}, {3.3, 0.3}, {2.1, 1.1}};
+  for (Seed seed = 1; seed <= 20; ++seed) {
+    EXPECT_EQ(placement_trips(homes, heuristics::kmeans_placement(homes, 4, seed)).average, 0.0) << "seed " << seed;
+  }
+}
+
+TEST(KmeansPlacement, HomesAtOnePlaceAreFine) {
+  const std::vector<double> layout = heuristics::kmeans_placement(std::vector<Point2>(5, Point2{1, 2}), 2, 1);
+  EXPECT_EQ(layout, (std::vector<double>{1, 2, 1, 2}));
+}
+
+TEST(KmeansPlacement, BadInputNamesTheField) {
+  expect_refused("homes", [] { heuristics::kmeans_placement({}, 1, 1); });
+  expect_refused("homes", [] { heuristics::kmeans_placement({{NOT_A_NUMBER, 0}}, 1, 1); });
+  expect_refused("stations", [] { heuristics::kmeans_placement(THREE_HOMES, 0, 1); });
+  expect_refused("stations", [] { heuristics::kmeans_placement(THREE_HOMES, 4, 1); });
+  expect_refused("stations", [] { heuristics::kmeans_placement(std::vector<Point2>(200, Point2{1, 1}), 101, 1); });
+  expect_refused("starts", [] { heuristics::kmeans_placement(THREE_HOMES, 1, 1, 0); });
 }

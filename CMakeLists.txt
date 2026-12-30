@@ -39,6 +39,7 @@ add_library(ethorithm
   src/detail/neighbour_search.cpp
   src/detail/bit_breeding.cpp
   src/heuristics/tsp_heuristics.cpp
+  src/heuristics/placement_heuristics.cpp
   src/bounds/held_karp_bound.cpp
   src/optimizer.cpp
   src/algorithms/pso.cpp
