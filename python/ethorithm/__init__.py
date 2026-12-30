@@ -13,8 +13,11 @@ from ._core import (
     Optimizer,
     __version__,
     algorithms,
+    kmeans_placement,
     knapsack_problem,
     make,
+    make_town,
+    placement_problem,
     random_tour,
 )
 
@@ -25,11 +28,16 @@ __all__ = [
     "ExactResult",
     "GraphProblem",
     "Optimizer",
+    "PlacementTrips",
     "__version__",
     "algorithms",
+    "kmeans_placement",
     "knapsack_problem",
     "load_tsplib",
     "make",
+    "make_town",
+    "placement_problem",
+    "placement_trips",
     "random_tour",
     "solve_exact",
     "solve_knapsack",
@@ -53,6 +61,27 @@ class ExactLoad:
     value: float
     weight: int
     proven: bool
+
+
+@dataclass(frozen=True, eq=False)
+class PlacementTrips:
+    """Every home's trip to its nearest station, in km. Two of them are equal if all their numbers are."""
+
+    nearest: numpy.ndarray
+    km: numpy.ndarray
+    average: float
+    longest: float
+
+    def __eq__(self, other):
+        if not isinstance(other, PlacementTrips):
+            return NotImplemented
+        return (
+            (self.average, self.longest) == (other.average, other.longest)
+            and numpy.array_equal(self.nearest, other.nearest)
+            and numpy.array_equal(self.km, other.km)
+        )
+
+    __hash__ = None  # arrays have no hash
 
 
 def load_tsplib(path):
@@ -85,3 +114,8 @@ def solve_knapsack(weights, values, limit):
     The smaller of the limit and the total weight must be at most 500000; it is never approximated.
     """
     return ExactLoad(*_core.solve_knapsack(weights, values, limit))
+
+
+def placement_trips(homes, layout):
+    """Every home's trip to its nearest station under one layout x0, y0, x1, y1, ... of the stations, in km."""
+    return PlacementTrips(*_core.placement_trips(homes, layout))
