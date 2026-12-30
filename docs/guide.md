@@ -280,7 +280,7 @@ average 1.66667 km, longest 5 km
 
 A home as far from one station as from another counts for the one with the lower number. `average` is the problem's value of the same layout, to the last bit.
 
-To try it out, `make_town(homes, clusters, size, seed)` makes up a town of `size` by `size` kilometres, with the homes in clusters of uneven size. The same seed gives the same town on every platform. `heuristics::kmeans_placement(homes, stations, seed)` gives a simple rule to compare with: a station at the centre of each group of homes that k-means finds, the best of 10 starts.
+To try it out, `make_town(homes, clusters, size, seed)` makes up a town of `size` by `size` kilometres, with the homes in clusters of uneven size. Homes stand on whole metres, so `size` is at least 0.001. The same seed gives the same town on every platform. `heuristics::kmeans_placement(homes, stations, seed)` gives a simple rule to compare with: a station at the centre of each group of homes that k-means finds, the best of 10 starts.
 
 ```cpp
 #include <ethorithm/ethorithm.hpp>
@@ -307,6 +307,8 @@ k-means: 393 m
 ```
 
 k-means minimises the squares of the distances, not the distances, so its layout is a good one that need not be the best. Neither result is proven to be the best: the library has no exact solver for this problem.
+
+In Python, the functions have the same names: `ethorithm.placement_problem(homes, 3)`, with `homes` as an array of shape `(n, 2)`, and `placement_trips`, `make_town` and `kmeans_placement`. The [Python README](../python/README.md#place-stations) has an example.
 
 The search stays in the box around all homes, because no place outside it is better. If all homes agree in one direction, such as on one straight street, the box gets half a kilometre either way. There are 1 to `MAX_HOMES` (100,000) homes with coordinates up to `MAX_HOME_COORDINATE` (1,000,000 km) either way, and 1 to `MAX_STATIONS` (100) stations. Anything else throws `std::invalid_argument`.
 

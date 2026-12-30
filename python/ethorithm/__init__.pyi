@@ -1,7 +1,7 @@
 import os
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from typing import Any, Literal, NoReturn, SupportsFloat, SupportsIndex, TypedDict
+from typing import Any, ClassVar, Literal, NoReturn, SupportsFloat, SupportsIndex, TypedDict
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -13,11 +13,16 @@ __all__ = [
     "ExactResult",
     "GraphProblem",
     "Optimizer",
+    "PlacementTrips",
     "__version__",
     "algorithms",
+    "kmeans_placement",
     "knapsack_problem",
     "load_tsplib",
     "make",
+    "make_town",
+    "placement_problem",
+    "placement_trips",
     "random_tour",
     "solve_exact",
     "solve_knapsack",
@@ -75,6 +80,20 @@ class ExactLoad:
     weight: int
     proven: bool
     """True if no load within the limit is worth more; always True from solve_knapsack()."""
+
+@dataclass(frozen=True, eq=False)
+class PlacementTrips:
+    """Two of them are equal if all their numbers are. They have no hash."""
+
+    nearest: NDArray[np.int64]
+    """Shape (homes,): each home's nearest station; the lowest index if several are as near."""
+    km: NDArray[np.float64]
+    """Shape (homes,): the trip there."""
+    average: float
+    """The value of the layout in placement_problem()."""
+    longest: float
+    def __eq__(self, other: object) -> bool: ...
+    __hash__: ClassVar[None]  # type: ignore[assignment]
 
 class GraphProblem:
     """A round trip through points on a map."""
@@ -164,8 +183,8 @@ class Optimizer:
     def step(self, n: SupportsIndex = 1) -> None:
         """Run n iterations.
 
-        Python's interpreter lock is released for runs that call no Python code, as with graph problems and
-        knapsack_problem(), but not for continuous problems or a BinaryProblem with a Python score. Ctrl-C works between
+        Python's interpreter lock is released for runs that call no Python code, as with graph problems,
+        knapsack_problem() and placement_problem(), but not for a Python objective or score. Ctrl-C works between
         iterations. If the objective or score raises, or Ctrl-C arrives inside it, the iteration is left unfinished: the
         optimizer still works, but the run no longer matches one with the same seed.
         """
@@ -267,4 +286,40 @@ def solve_knapsack(weights: ArrayLike, values: ArrayLike, limit: SupportsFloat |
     """The most valuable load within the limit, for at most 64 parcels. The input is that of knapsack_problem().
 
     The smaller of the limit and the total weight must be at most 500000, else ValueError; it is never approximated.
+    """
+
+def placement_problem(homes: ArrayLike, stations: SupportsFloat | SupportsIndex) -> ContinuousProblem:
+    """Place the stations: the average straight-line trip in km from each home to its nearest station.
+
+    homes: shape (n, 2), 1 to 100000 homes, coordinates in km, at most 1e6 either way. stations: 1 to 100.
+
+    A layout, such as best_position, is x0, y0, x1, y1, ... with shape (2 * stations,). Every station stays in the box
+    around all homes; a direction in which all homes agree gets half a kilometre either way.
+    """
+
+def placement_trips(homes: ArrayLike, layout: ArrayLike) -> PlacementTrips:
+    """Every home's trip to its nearest station under one layout: x0, y0, x1, y1, ..., shape (2 * stations,)."""
+
+def make_town(
+    homes: SupportsFloat | SupportsIndex,
+    clusters: SupportsFloat | SupportsIndex,
+    size: SupportsFloat | SupportsIndex,
+    seed: SupportsIndex,
+) -> NDArray[np.float64]:
+    """A made-up town: homes in clusters of uneven size, in a square of size x size km. Shape (homes, 2).
+
+    homes: 1 to 100000. clusters: 1 to homes. size: 0.001 (one metre) to 1e6. Coordinates are whole metres, and the same
+    seed gives the same town on every platform.
+    """
+
+def kmeans_placement(
+    homes: ArrayLike,
+    stations: SupportsFloat | SupportsIndex,
+    seed: SupportsIndex,
+    starts: SupportsFloat | SupportsIndex = 10,
+) -> NDArray[np.float64]:
+    """Stations at the centres of the groups of homes that k-means finds, as a layout of shape (2 * stations,).
+
+    The best of `starts` runs by the sum of squared distances, stations ordered by x, then y. It minimises squared
+    distances, not the average trip: a good simple rule, not the best layout. stations: at most one per home.
     """

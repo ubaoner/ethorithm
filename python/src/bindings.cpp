@@ -209,6 +209,15 @@ std::int64_t as_whole(double number, const std::string& wants) {
   return static_cast<std::int64_t>(number);
 }
 
+// A count, for which the library names the allowed range: one below or beyond any count becomes 0 or the largest.
+std::size_t as_count(py::handle value, const std::string& what) {
+  const double number = as_double(value, what);
+  if (std::trunc(number) != number) throw py::value_error(what + " must be a whole number");  // also for NaN
+  constexpr std::uint64_t largest = std::numeric_limits<std::size_t>::max();
+  const double in_range = std::clamp(number, 0.0, 9007199254740992.0);  // 2**53
+  return static_cast<std::size_t>(std::min(static_cast<std::uint64_t>(in_range), largest));
+}
+
 using DoubleArray = py::array_t<double, py::array::c_style | py::array::forcecast>;
 
 // Any real, finite array in any memory layout, as contiguous row-major doubles.
@@ -248,6 +257,16 @@ std::vector<double> as_vector(py::handle value, const std::string& name) {
   return {array.data(), array.data() + array.size()};
 }
 
+std::vector<et::Point2> as_points(py::handle value, const std::string& name) {
+  const DoubleArray xy = as_array(value, name);
+  if (xy.ndim() != 2 || xy.shape(1) != 2) {
+    throw py::value_error(name + " must have shape (n, 2), not " + shape_of(xy));
+  }
+  std::vector<et::Point2> points;
+  for (py::ssize_t i = 0; i < xy.shape(0); ++i) points.push_back({xy.at(i, 0), xy.at(i, 1)});
+  return points;
+}
+
 // The C++ object inside a Python one. pybind11 alone would hand out uninitialized memory for an object whose
 // __init__ never ran, such as GraphProblem.__new__(GraphProblem).
 template <class T>
@@ -270,6 +289,12 @@ py::array_t<double> to_array(const std::vector<double>& data, std::vector<std::s
   return out;
 }
 
+py::array_t<double> to_array(const std::vector<et::Point2>& points) {
+  std::vector<double> xy;
+  for (const et::Point2& point : points) xy.insert(xy.end(), {point.x, point.y});
+  return to_array(xy, {points.size(), 2});
+}
+
 template <class T>
 py::array_t<std::int64_t> to_indices(const std::vector<T>& values) {
   py::array_t<std::int64_t> out(static_cast<py::ssize_t>(values.size()));
@@ -288,12 +313,7 @@ void check_size(std::uint64_t stops, const std::string& name) {
 }
 
 std::unique_ptr<et::GraphProblem> make_graph_problem(py::handle points, py::handle costs, py::handle name) {
-  const DoubleArray xy = as_array(points, "points");
-  if (xy.ndim() != 2 || xy.shape(1) != 2) {
-    throw py::value_error("points must have shape (n, 2), not " + shape_of(xy));
-  }
-  std::vector<et::Point2> stops;
-  for (py::ssize_t i = 0; i < xy.shape(0); ++i) stops.push_back({xy.at(i, 0), xy.at(i, 1)});
+  std::vector<et::Point2> stops = as_points(points, "points");
   std::string label = as_text(name, "name");
   if (costs.is_none()) {
     check_size(stops.size(), "points");
@@ -301,7 +321,7 @@ std::unique_ptr<et::GraphProblem> make_graph_problem(py::handle points, py::hand
   }
 
   const DoubleArray matrix = as_array(costs, "costs");
-  const py::ssize_t n = xy.shape(0);
+  const auto n = static_cast<py::ssize_t>(stops.size());
   if (matrix.ndim() != 2 || matrix.shape(0) != n || matrix.shape(1) != n) {
     const std::string size = std::to_string(n);
     throw py::value_error("costs must have shape (" + size + ", " + size + "), one row and column per point, not " +
@@ -316,10 +336,7 @@ std::unique_ptr<et::GraphProblem> make_graph_problem(py::handle points, py::hand
 }
 
 py::array graph_points(py::handle self) {
-  const auto& map = as<et::GraphProblem>(self, "self");
-  std::vector<double> xy;
-  for (const et::Point2& point : map.points()) xy.insert(xy.end(), {point.x, point.y});
-  return to_array(xy, {map.size(), 2});
+  return to_array(as<et::GraphProblem>(self, "self").points());
 }
 
 py::array graph_costs(py::handle self) {
@@ -348,21 +365,25 @@ et::GraphProblem read_tsplib(const py::bytes& data) {
 }
 
 // Owns the Python objective. The C++ problem, and every optimizer's copy of it, only points back here, so Python's
-// garbage collector sees each reference exactly once and can free an objective that refers to its own optimizer.
+// garbage collector sees each reference exactly once and can free an objective that refers to its own optimizer. A
+// problem made in C++ has no Python code to call.
 class PyContinuousProblem {
  public:
   PyContinuousProblem(py::handle lower, py::handle upper, py::object objective, py::handle name)
       : objective_(std::move(objective)),
         problem_(as_text(name, "name"), as_vector(lower, "lower"), as_vector(upper, "upper"),
-                 [this](const std::vector<double>& x) { return call(x); }) {
+                 [this](const std::vector<double>& x) { return call(x); }),
+        calls_python_(true) {
     if (PyCallable_Check(objective_.ptr()) == 0) {
       throw py::type_error("objective must be callable, not " + type_name(objective_));
     }
   }
+  explicit PyContinuousProblem(et::ContinuousProblem problem) : problem_(std::move(problem)), calls_python_(false) {}
   PyContinuousProblem(const PyContinuousProblem&) = delete;
   PyContinuousProblem& operator=(const PyContinuousProblem&) = delete;
 
   const et::ContinuousProblem& problem() const { return problem_; }
+  bool calls_python() const { return calls_python_; }
   std::string name() const { return problem_.name(); }
   py::array lower() const { return to_array(problem_.lower(), {problem_.dimensions()}); }
   py::array upper() const { return to_array(problem_.upper(), {problem_.dimensions()}); }
@@ -382,9 +403,10 @@ class PyContinuousProblem {
 
   py::object objective_;
   et::ContinuousProblem problem_;
+  bool calls_python_;
 };
 
-// Owns the Python score, as PyContinuousProblem owns its objective. A problem made in C++ has no Python code to call.
+// Owns the Python score, as PyContinuousProblem owns its objective.
 class PyBinaryProblem {
  public:
   PyBinaryProblem(py::handle n, py::object score, py::handle name)
@@ -480,6 +502,41 @@ py::tuple solve_knapsack(py::handle weights, py::handle values, py::handle limit
   return py::make_tuple(to_array(picks, {picks.size()}), load.value, load.weight, load.proven);
 }
 
+// ---- Stations ----
+
+std::unique_ptr<PyContinuousProblem> placement_problem(py::handle homes, py::handle stations) {
+  std::vector<et::Point2> places = as_points(homes, "homes");
+  const std::size_t station_count = as_count(stations, "stations");
+  return std::make_unique<PyContinuousProblem>(et::placement_problem(std::move(places), station_count));
+}
+
+// Returns (nearest, km, average, longest).
+py::tuple placement_trips(py::handle homes, py::handle layout) {
+  const std::vector<et::Point2> places = as_points(homes, "homes");
+  const et::PlacementTrips trips = et::placement_trips(places, as_vector(layout, "layout"));
+  return py::make_tuple(to_indices(trips.nearest), to_array(trips.km, {trips.km.size()}), trips.average, trips.longest);
+}
+
+py::array make_town(py::handle homes, py::handle clusters, py::handle size, py::handle seed) {
+  const std::size_t home_count = as_count(homes, "homes");
+  const std::size_t cluster_count = as_count(clusters, "clusters");
+  const double km = as_double(size, "size");
+  return to_array(et::make_town(home_count, cluster_count, km, as_unsigned(seed, "seed")));
+}
+
+py::array kmeans_placement(py::handle homes, py::handle stations, py::handle seed, py::handle starts) {
+  const std::vector<et::Point2> places = as_points(homes, "homes");
+  const std::size_t station_count = as_count(stations, "stations");
+  const std::uint64_t seed_value = as_unsigned(seed, "seed");
+  const std::size_t start_count = as_count(starts, "starts");
+  std::vector<double> layout;
+  {
+    const Unlocked unlocked;
+    layout = et::heuristics::kmeans_placement(places, station_count, seed_value, start_count);
+  }
+  return to_array(layout, {layout.size()});
+}
+
 // ---- Optimizer ----
 
 const char* family_name(et::Family family) {
@@ -539,11 +596,12 @@ class PyOptimizer {
     if (continuous_) {
       const auto& function = as<PyContinuousProblem>(problem, "problem for '" + id_ + "'");
       initialize_keeping(*continuous_, function.problem(), problem, params, seed_value);
+      calls_python_ = function.calls_python();  // only now: after a rejected argument the earlier run goes on
       return;
     }
     const auto& choices = as<PyBinaryProblem>(problem, "problem for '" + id_ + "'");
     initialize_keeping(*binary_, choices.problem(), problem, params, seed_value);
-    calls_python_ = choices.calls_python();  // only now: after a rejected argument the earlier run goes on
+    calls_python_ = choices.calls_python();  // only now, as above
   }
 
   void step(py::handle n) {
@@ -552,7 +610,7 @@ class PyOptimizer {
     if (!base().initialized()) throw std::logic_error("optimizer: step() called before initialize()");
     et::OptimizerBase& run = base();
     // A run that calls Python code keeps the lock.
-    if (continuous_ || (binary_ && calls_python_)) {
+    if (calls_python_) {
       for (; left > 0; --left) {
         run.step();
         check_signals();
@@ -770,7 +828,7 @@ class PyOptimizer {
   std::unique_ptr<et::ContinuousOptimizer> continuous_;  // one of these three is set
   std::unique_ptr<et::GraphOptimizer> graph_;
   std::unique_ptr<et::BinaryOptimizer> binary_;
-  bool calls_python_ = false;  // of the binary run: whether its score is Python code
+  bool calls_python_ = false;  // whether the run's objective or score is Python code
   et::ParamSchema schema_;
   std::atomic<bool> busy_{false};
 };
@@ -905,4 +963,13 @@ PYBIND11_MODULE(_core, m) {
         "Pack the van: choice i puts parcel i in. A load within the limit costs minus its value. overweight: "
         "'worthless' or 'penalty' (penalty per unit of weight over the limit).");
   m.def("solve_knapsack", &solve_knapsack, py::arg("weights"), py::arg("values"), py::arg("limit"));
+  m.def("placement_problem", &placement_problem, py::arg("homes"), py::arg("stations"),
+        "Place the stations: the average straight-line trip in km from each home to its nearest station. homes: shape "
+        "(n, 2). A layout is x0, y0, x1, y1, ...");
+  m.def("placement_trips", &placement_trips, py::arg("homes"), py::arg("layout"));
+  m.def("make_town", &make_town, py::arg("homes"), py::arg("clusters"), py::arg("size"), py::arg("seed"),
+        "A made-up town: homes in clusters of uneven size in a square of size x size km. Shape (homes, 2).");
+  m.def("kmeans_placement", &kmeans_placement, py::arg("homes"), py::arg("stations"), py::arg("seed"),
+        py::arg("starts") = 10,
+        "Stations at the centres of the groups of homes that k-means finds: a simple rule, not the best layout.");
 }

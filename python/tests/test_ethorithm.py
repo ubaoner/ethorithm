@@ -191,7 +191,7 @@ def test_readme_example_prints_what_it_says():
             exec(code, {})
         printed = out.getvalue()
         if not README_PLATFORM:
-            printed, expected = (re.sub(r"ants: [0-9.]+", "ants: ?", text) for text in (printed, expected))
+            printed, expected = (re.sub(r"(ants|hive): [0-9.]+", r"\1: ?", text) for text in (printed, expected))
         assert printed == expected
 
 
@@ -914,6 +914,147 @@ def test_van_after_a_score_that_raised_in_initialize():
     assert optimizer.iteration == 2000
 
 
+# ---- Stations ----
+
+HOMES = [[0, 0], [3, 4], [6, 8]]
+
+
+def test_placement_trips():
+    one = ethorithm.placement_trips(HOMES, [0, 0])
+    assert (one.average, one.longest) == (5, 10)
+    two = ethorithm.placement_trips(HOMES, [0, 0, 6, 8])
+    assert isinstance(two, ethorithm.PlacementTrips)
+    assert [field.name for field in dataclasses.fields(two)] == ["nearest", "km", "average", "longest"]
+    assert (two.nearest.dtype, two.km.dtype) == (np.int64, np.float64)
+    np.testing.assert_array_equal(two.nearest, [0, 0, 1])  # home 1 is 5 km from both
+    np.testing.assert_array_equal(two.km, [0, 5, 0])
+    assert (type(two.average), type(two.longest)) == (float, float)
+    assert (two.average, two.longest) == (pytest.approx(5 / 3), 5)
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        two.average = 0
+
+
+def test_placement_trips_compare_by_value():
+    trips = ethorithm.placement_trips(HOMES, [0, 0, 6, 8])
+    assert trips == ethorithm.placement_trips(HOMES, [0, 0, 6, 8])
+    assert trips != ethorithm.placement_trips(HOMES, [6, 8, 0, 0])  # the same trips, but to stations in another order
+    assert trips != ethorithm.placement_trips(HOMES, [0, 0])
+    assert trips != 3
+
+
+def test_placement_problem():
+    problem = ethorithm.placement_problem(HOMES, 2)
+    assert isinstance(problem, ethorithm.ContinuousProblem)
+    assert problem.name == "placement"
+    np.testing.assert_array_equal(problem.lower, [0, 0, 0, 0])
+    np.testing.assert_array_equal(problem.upper, [6, 8, 6, 8])
+
+
+@pytest.mark.parametrize("algorithm", ["abc", "pso", "ga"])
+def test_placement_run(algorithm):
+    homes = ethorithm.make_town(300, 5, 4.0, 1)
+    optimizer = ethorithm.make(algorithm)
+    optimizer.initialize(ethorithm.placement_problem(homes, 3), seed=1)
+    start = optimizer.best_fitness
+    optimizer.step(100)
+    assert optimizer.best_fitness < start
+    assert optimizer.best_position.shape == (6,)
+    assert optimizer.best_fitness == ethorithm.placement_trips(homes, optimizer.best_position).average
+
+
+def test_make_town():
+    town = ethorithm.make_town(300, 5, 4.0, 1)
+    assert (town.shape, town.dtype) == ((300, 2), np.float64)
+    assert town.min() >= 0 and town.max() <= 4
+    np.testing.assert_array_equal(town, ethorithm.make_town(300, 5, 4, seed=1))
+    assert (town != ethorithm.make_town(300, 5, 4.0, 2)).any()
+
+
+def test_kmeans_placement():
+    layout = ethorithm.kmeans_placement([[0, 0], [0, 2], [10, 0], [10, 2]], 2, 1)
+    assert layout.dtype == np.float64
+    np.testing.assert_array_equal(layout, [0, 1, 10, 1])
+    np.testing.assert_array_equal(ethorithm.kmeans_placement(HOMES, 1, 1, starts=1), [3, 4])
+
+
+def test_placement_checks_its_arguments():
+    takes_homes = (
+        lambda homes: ethorithm.placement_problem(homes, 1),
+        lambda homes: ethorithm.placement_trips(homes, [0, 0]),
+        lambda homes: ethorithm.kmeans_placement(homes, 1, 1),
+    )
+    for call in takes_homes:
+        for homes in ([1, 2], [[1, 2, 3]], np.zeros((2, 2, 2))):
+            with pytest.raises(ValueError, match=r"^homes must have shape \(n, 2\), not"):
+                call(homes)
+        for homes in (np.zeros((0, 2)), [[NAN, 0]], [[2e6, 0]]):
+            with pytest.raises(ValueError, match="^homes must"):
+                call(homes)
+        with pytest.raises(TypeError, match="^homes must hold real numbers"):
+            call([["1", "2"]])
+    for call in (
+        lambda stations: ethorithm.placement_problem(HOMES, stations),
+        lambda stations: ethorithm.kmeans_placement(HOMES, stations, 1),
+    ):
+        with pytest.raises(TypeError, match="^stations must be a number, not str"):
+            call("3")
+        for stations in (0, -1, 101, 2.5, NAN, INF, 1e300):
+            with pytest.raises(ValueError, match="^stations must"):
+                call(stations)
+        call(2.0)  # whole floats are fine, as for parameters
+    for layout in ([1], [[0, 0]], [], [NAN, 0]):
+        with pytest.raises(ValueError, match="^layout must"):
+            ethorithm.placement_trips(HOMES, layout)
+    with pytest.raises(ValueError, match="^starts must"):
+        ethorithm.kmeans_placement(HOMES, 1, 1, starts=0)
+    for arguments, field in (
+        ((0, 1, 4), "homes"),
+        ((1e300, 1, 4), "homes"),
+        ((10, 11, 4), "clusters"),
+        ((10, 1.5, 4), "clusters"),
+        ((10, 1, 0), "size"),
+        ((10, 1, 0.00099), "size"),
+        ((10, 1, NAN), "size"),
+    ):
+        with pytest.raises(ValueError, match=f"^{field} must"):
+            ethorithm.make_town(*arguments, seed=1)
+
+
+def test_one_optimizer_takes_a_town_and_a_python_objective():
+    # Whether step() may release the lock must follow the problem of the run.
+    optimizer = ethorithm.make("abc")
+    for problem in (ethorithm.placement_problem(HOMES, 2), bowl()) * 2:
+        optimizer.initialize(problem, 1)
+        optimizer.step(3)
+        assert optimizer.iteration == 3
+
+
+def test_rejected_town_leaves_a_python_objective_with_the_lock():
+    calls = 0
+
+    def counted(x):
+        nonlocal calls
+        calls += 1
+        return sphere(x)
+
+    optimizer = ethorithm.make("abc")
+    optimizer.initialize(bowl(counted), 1)
+    with pytest.raises(ValueError, match="nonsense"):
+        optimizer.initialize(ethorithm.placement_problem(HOMES, 2), 1, nonsense=1)
+    before = calls
+    optimizer.step(3)
+    assert optimizer.iteration == 3
+    assert calls > before
+
+
+def test_a_town_outlives_its_problem_object():
+    optimizer = ethorithm.make("abc")
+    optimizer.initialize(ethorithm.placement_problem(ethorithm.make_town(300, 5, 4.0, 1), 3), 1)
+    gc.collect()
+    optimizer.step(10)
+    assert optimizer.iteration == 10
+
+
 # ---- Breeding from chosen parents ----
 
 
@@ -1187,6 +1328,13 @@ def test_other_threads_run_while_a_van_problem_steps():
     assert optimizer.iteration == 2000
 
 
+def test_other_threads_run_while_a_placement_problem_steps():
+    optimizer = ethorithm.make("abc")
+    optimizer.initialize(ethorithm.placement_problem(ethorithm.make_town(300, 5, 4.0, 1), 3), 1)
+    assert refused_while_stepping(optimizer, 20000) > 0
+    assert optimizer.iteration == 20000
+
+
 @pytest.mark.parametrize("algorithm", ["aco", "pso", "ga_binary"])
 def test_two_threads_on_one_optimizer(algorithm):
     optimizer = ready(algorithm)
@@ -1279,6 +1427,24 @@ def test_ctrl_c_stops_a_long_van_step():
     script = CTRL_C + """
     optimizer = ethorithm.make("ga_binary")
     optimizer.initialize(ethorithm.knapsack_problem([1, 2, 3], [1, 2, 3], 3), 1)
+    try:
+        optimizer.step(10**12)
+    except KeyboardInterrupt:
+        done = optimizer.iteration
+        assert done > 0
+        optimizer.step()
+        assert optimizer.iteration == done + 1
+        print("stopped")
+    """
+    result = run_script(script)
+    assert_quiet_success(result)
+    assert result.stdout == "stopped\n"
+
+
+def test_ctrl_c_stops_a_long_placement_step():
+    script = CTRL_C + """
+    optimizer = ethorithm.make("abc")
+    optimizer.initialize(ethorithm.placement_problem([[0, 0], [3, 4], [6, 8]], 2), 1)
     try:
         optimizer.step(10**12)
     except KeyboardInterrupt:

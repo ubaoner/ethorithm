@@ -146,6 +146,30 @@ It prints:
 
 The picks are rows of `population()`. With `keep_picks`, they go into the new generation first, unchanged. Then come the `children` you made by hand, and in all other places children of two different picks, cut at a random point and mutated. `crossover_rate`, `tournament_size` and `elitism` do not apply. If the call raises, the run is as it was before.
 
+## Place stations
+
+Where should three playgrounds go so that the average trip from a home is shortest? `placement_problem` is that question, for `abc`, `pso` or `ga`. `make_town` makes up the homes, and `kmeans_placement` gives a simple rule to compare with:
+
+```python
+import ethorithm
+
+homes = ethorithm.make_town(300, clusters=5, size=4.0, seed=1)  # 300 homes in 4 x 4 km
+hive = ethorithm.make("abc")
+hive.initialize(ethorithm.placement_problem(homes, 3), seed=1)
+hive.step(150)
+
+rule = ethorithm.placement_trips(homes, ethorithm.kmeans_placement(homes, 3, seed=1))
+print(f"hive: {1000 * hive.best_fitness:.0f} m  k-means: {1000 * rule.average:.0f} m")
+```
+
+It prints:
+
+```text
+hive: 388 m  k-means: 393 m
+```
+
+`homes` is an array of shape `(n, 2)` in kilometres, and trips are straight lines. `best_position` is the layout of the stations: `x0, y0, x1, y1, ...`. `placement_trips(homes, layout)` has the fields `nearest` and `km`, one number per home, `average` and `longest`. Neither layout is proven to be the best. The [guide](https://github.com/ubaoner/ethorithm/blob/main/docs/guide.md#place-stations) says more.
+
 ## Algorithms
 
 `algorithms()` lists them, and `make(id).schema()` lists the parameters of one, with range and default.
@@ -182,9 +206,9 @@ A channel with data for each agent has shape `(agents, k)`, also when `k` is 1. 
 
 - The same seed gives the same result on the same build.
 - Wrong arguments raise `ValueError` or `TypeError`. Calling `step`, or reading the population or the best result, before `initialize` raises `RuntimeError`.
-- Stepping a graph or van problem, `solve_exact` and `solve_knapsack` let other Python threads run. Stepping with your own Python function or score does not. An optimizer takes one call at a time; a second one raises `RuntimeError`.
+- Stepping a graph, van or placement problem, `solve_exact`, `solve_knapsack` and `kmeans_placement` let other Python threads run. Stepping with your own Python function or score does not. An optimizer takes one call at a time; a second one raises `RuntimeError`.
 - A daemon thread that is busy in the library normally neither delays nor disturbs the end of the program. In rare cases, such as a finalizer that runs at that moment in Python before 3.14, it can still crash. To be safe, stop your threads and join them first.
-- Ctrl-C stops a long `step(n)` and `solve_exact`. A graph or van problem's run can go on afterwards as if nothing had happened; with your own function or score, an iteration may be left unfinished, as after an exception in it.
+- Ctrl-C stops a long `step(n)` and `solve_exact`. The run of a graph, van or placement problem can go on afterwards as if nothing had happened; with your own function or score, an iteration may be left unfinished, as after an exception in it.
 
 ## License
 
