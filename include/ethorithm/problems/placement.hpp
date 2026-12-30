@@ -42,7 +42,7 @@ PlacementTrips placement_trips(const std::vector<Point2>& homes, const std::vect
 // same seed gives the same town on every platform.
 //
 // Throws std::invalid_argument, starting with the field's name, for: no homes or more than MAX_HOMES; no clusters or
-// more than homes; a size that is not above 0 or beyond MAX_HOME_COORDINATE.
+// more than homes; a size below 0.001 (one metre) or beyond MAX_HOME_COORDINATE.
 std::vector<Point2> make_town(std::size_t homes, std::size_t clusters, double size, Seed seed);
 
 }  // namespace ethorithm
