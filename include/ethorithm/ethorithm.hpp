@@ -22,6 +22,7 @@
 #include "ethorithm/exact/branch_and_bound.hpp"
 #include "ethorithm/exact/knapsack_exact.hpp"
 #include "ethorithm/heuristics/tsp_heuristics.hpp"
+#include "ethorithm/heuristics/placement_heuristics.hpp"
 #include "ethorithm/bounds/held_karp_bound.hpp"
 #include "ethorithm/algorithms/pso.hpp"
 #include "ethorithm/algorithms/aco.hpp"

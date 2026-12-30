@@ -280,6 +280,34 @@ average 1.66667 km, longest 5 km
 
 A home as far from one station as from another counts for the one with the lower number. `average` is the problem's value of the same layout, to the last bit.
 
+To try it out, `make_town(homes, clusters, size, seed)` makes up a town of `size` by `size` kilometres, with the homes in clusters of uneven size. The same seed gives the same town on every platform. `heuristics::kmeans_placement(homes, stations, seed)` gives a simple rule to compare with: a station at the centre of each group of homes that k-means finds, the best of 10 starts.
+
+```cpp
+#include <ethorithm/ethorithm.hpp>
+#include <cmath>
+#include <iostream>
+
+int main() {
+  const auto homes = ethorithm::make_town(300, 5, 4.0, 1);  // 300 homes in 5 clusters, 4 x 4 km
+  ethorithm::Abc hive;
+  hive.initialize(ethorithm::placement_problem(homes, 3), {}, 1);
+  for (int step = 0; step < 150; ++step) hive.step();
+
+  const auto rule = ethorithm::heuristics::kmeans_placement(homes, 3, 1);
+  std::cout << "hive: " << std::round(1000 * hive.best().fitness) << " m\n";
+  std::cout << "k-means: " << std::round(1000 * ethorithm::placement_trips(homes, rule).average) << " m\n";
+}
+```
+
+It prints:
+
+```text
+hive: 388 m
+k-means: 393 m
+```
+
+k-means minimises the squares of the distances, not the distances, so its layout is a good one that need not be the best. Neither result is proven to be the best: the library has no exact solver for this problem.
+
 The search stays in the box around all homes, because no place outside it is better. If all homes agree in one direction, such as on one straight street, the box gets half a kilometre either way. There are 1 to `MAX_HOMES` (100,000) homes with coordinates up to `MAX_HOME_COORDINATE` (1,000,000 km) either way, and 1 to `MAX_STATIONS` (100) stations. Anything else throws `std::invalid_argument`.
 
 ## Road networks

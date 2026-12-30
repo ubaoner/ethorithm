@@ -107,4 +107,55 @@ PlacementTrips placement_trips(const std::vector<Point2>& homes, const std::vect
   return trips;
 }
 
+std::vector<Point2> make_town(std::size_t homes, std::size_t clusters, double size, Seed seed) {
+  if (homes == 0 || homes > MAX_HOMES)
+    throw std::invalid_argument("homes must be between 1 and " + std::to_string(MAX_HOMES));
+  if (clusters == 0 || clusters > homes)
+    throw std::invalid_argument("clusters must be between 1 and the number of homes");
+  if (!(size > 0.0 && size <= MAX_HOME_COORDINATE))  // refuses NaN too
+    throw std::invalid_argument("size must be above 0 and at most 1000000 km");
+
+  // Only basic arithmetic, not Rng::normal(), which needs the C library's logarithm and cosine: platforms then differ
+  // in the last bit at most, which the rounding to metres hides.
+  Rng rng(seed);
+  struct Cluster {
+    Point2 centre;
+    double spread;
+  };
+  std::vector<Cluster> places;
+  std::vector<double> cumulative;  // running sums of 1, 1/2, 1/3, ...: the clusters' shares of the homes
+  double total = 0.0;
+  for (std::size_t c = 0; c < clusters; ++c) {
+    const double x = size * rng.uniform(0.15, 0.85);
+    const double y = size * rng.uniform(0.15, 0.85);
+    const double spread = size * rng.uniform(0.08, 0.16);
+    places.push_back({{x, y}, spread});
+    total += 1.0 / static_cast<double>(c + 1);
+    cumulative.push_back(total);
+  }
+
+  // The sum of three uniform numbers is close to a bell curve: most homes are near the centre of their cluster.
+  const auto place_near = [&rng, size](double centre, double spread) {
+    for (;;) {
+      double offset = -1.5;
+      for (int i = 0; i < 3; ++i) offset += rng.uniform();
+      const double km = std::round((centre + spread * offset) * 1000.0) / 1000.0;
+      if (km >= 0.0 && km <= size) return std::fabs(km);  // not -0
+    }
+  };
+  std::vector<Point2> town;
+  town.reserve(homes);
+  for (std::size_t i = 0; i < homes; ++i) {
+    std::size_t c = i;  // one home for each cluster first
+    if (i >= clusters) {
+      const double draw = std::min(rng.uniform() * total, std::nextafter(total, 0.0));
+      c = static_cast<std::size_t>(std::upper_bound(cumulative.begin(), cumulative.end(), draw) - cumulative.begin());
+    }
+    const double x = place_near(places[c].centre.x, places[c].spread);
+    const double y = place_near(places[c].centre.y, places[c].spread);
+    town.push_back({x, y});
+  }
+  return town;
+}
+
 }  // namespace ethorithm
