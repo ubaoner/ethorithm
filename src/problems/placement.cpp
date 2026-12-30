@@ -17,8 +17,9 @@ constexpr double MIN_TOWN_SIZE = 0.001;  // km; homes stand on whole metres
 constexpr int MAX_ATTEMPTS = 100;        // to place a home in the town; in a town of many metres, a few are enough
 
 void check_layout(const std::vector<double>& layout) {
-  if (layout.empty() || layout.size() % 2 != 0)
-    throw std::invalid_argument("layout must hold two numbers, x and y, for each of one or more stations");
+  if (layout.empty() || layout.size() % 2 != 0 || layout.size() > 2 * MAX_STATIONS)
+    throw std::invalid_argument("layout must hold two numbers, x and y, for each of 1 to " +
+                                std::to_string(MAX_STATIONS) + " stations");
   for (const double number : layout) {
     if (!std::isfinite(number)) throw std::invalid_argument("layout must hold finite numbers");
   }
