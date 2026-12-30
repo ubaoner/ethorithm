@@ -120,6 +120,24 @@ TEST(Placement, BadInputNamesTheField) {
   EXPECT_NO_THROW(placement_trips(THREE_HOMES, std::vector<double>(2 * MAX_STATIONS, 1.0)));
 }
 
+// Far enough out, a squared distance is infinite and the nearest station is lost. No accepted layout gets there.
+TEST(Placement, StationsTooFarAwayAreRefused) {
+  for (const double bad : {1e200, -1e200, 2.001e6, -2.001e6}) {
+    SCOPED_TRACE(bad);
+    expect_refused("layout", [bad] { placement_trips({{0, 0}}, {bad, 0, 1e6, 0}); });
+    expect_refused("layout", [bad] { placement_problem({{0, 0}}, 1).evaluate({0, bad}); });
+  }
+  const PlacementTrips far = placement_trips({{-MAX_HOME_COORDINATE, 0}},
+                                             {MAX_STATION_COORDINATE, 0, MAX_STATION_COORDINATE - 1.0, 0});
+  EXPECT_EQ(far.nearest[0], 1u);
+  EXPECT_EQ(far.km[0], 2999999.0);
+
+  // The box around homes at the very edge reaches half a kilometre beyond it.
+  Abc abc;
+  abc.initialize(placement_problem({{MAX_HOME_COORDINATE, -MAX_HOME_COORDINATE}}, 1), {}, 1);
+  for (int s = 0; s < 20; ++s) ASSERT_NO_THROW(abc.step());
+}
+
 TEST(Placement, TheHiveImprovesALayout) {
   Abc abc;
   abc.initialize(placement_problem(scattered_homes(200, 1), 3), {}, 1);

@@ -12,7 +12,8 @@ namespace ethorithm {
 
 constexpr std::size_t MAX_HOMES = 100'000;
 constexpr std::size_t MAX_STATIONS = 100;
-constexpr double MAX_HOME_COORDINATE = 1e6;  // km either way
+constexpr double MAX_HOME_COORDINATE = 1e6;     // km either way
+constexpr double MAX_STATION_COORDINATE = 2e6;  // km either way; no useful station is beyond the homes
 
 // "Place the stations": where should they go so that the average trip from a home to its nearest station is shortest?
 // A layout of the stations is the list x0, y0, x1, y1, ...: station s stands at numbers 2s and 2s + 1, in km. Trips are
@@ -35,7 +36,8 @@ struct PlacementTrips {
 
 // Every home's trip under one layout. Throws std::invalid_argument, starting with the field's name, for the homes
 // placement_problem refuses, and for a layout that is empty, has an odd number of numbers, more than MAX_STATIONS
-// stations or a number that is not finite.
+// stations or a number that is not finite or beyond MAX_STATION_COORDINATE. The problem's evaluate() refuses the same
+// numbers.
 PlacementTrips placement_trips(const std::vector<Point2>& homes, const std::vector<double>& layout);
 
 // A made-up town: homes in [0, size] x [0, size] km, in clusters of uneven size. Each cluster gets at least one home,

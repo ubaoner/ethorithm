@@ -21,7 +21,9 @@ void check_layout(const std::vector<double>& layout) {
     throw std::invalid_argument("layout must hold two numbers, x and y, for each of 1 to " +
                                 std::to_string(MAX_STATIONS) + " stations");
   for (const double number : layout) {
-    if (!std::isfinite(number)) throw std::invalid_argument("layout must hold finite numbers");
+    // Written so that NaN is refused too. Within these limits no squared distance overflows.
+    if (!(std::fabs(number) <= MAX_STATION_COORDINATE))
+      throw std::invalid_argument("layout must hold finite numbers, at most 2000000 km either way");
   }
 }
 

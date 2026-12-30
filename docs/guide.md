@@ -310,7 +310,7 @@ k-means minimises the squares of the distances, not the distances, so its layout
 
 In Python, the functions have the same names: `ethorithm.placement_problem(homes, 3)`, with `homes` as an array of shape `(n, 2)`, and `placement_trips`, `make_town` and `kmeans_placement`. The [Python README](../python/README.md#place-stations) has an example.
 
-The search stays in the box around all homes, because no place outside it is better. If all homes agree in one direction, such as on one straight street, the box gets half a kilometre either way. There are 1 to `MAX_HOMES` (100,000) homes with coordinates up to `MAX_HOME_COORDINATE` (1,000,000 km) either way, and 1 to `MAX_STATIONS` (100) stations, also in a layout for `placement_trips`. Anything else throws `std::invalid_argument`.
+The search stays in the box around all homes, because no place outside it is better. If all homes agree in one direction, such as on one straight street, the box gets half a kilometre either way. There are 1 to `MAX_HOMES` (100,000) homes with coordinates up to `MAX_HOME_COORDINATE` (1,000,000 km) either way, and 1 to `MAX_STATIONS` (100) stations, also in a layout for `placement_trips`, whose coordinates go up to `MAX_STATION_COORDINATE` (2,000,000 km) either way. Anything else throws `std::invalid_argument`.
 
 ## Road networks
 
