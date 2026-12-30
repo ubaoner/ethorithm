@@ -1489,6 +1489,9 @@ def test_population_shapes():
     channels = snapshot["channels"]
     assert channels["source_index"].shape == (12, 1)
     assert channels["food_positions"].shape == (6, 2)
+    assert channels["move_from"].shape == channels["move_partner_position"].shape == (12, 2)
+    for name in ("move_from_fitness", "move_partner", "move_dimension", "move_kept", "move_trials"):
+        assert channels[name].shape == (12, 1), name
     assert channels["food_fitness"].shape == channels["trials"].shape == (6,)
     np.testing.assert_allclose(channels["food_fitness"], [sphere(x) for x in channels["food_positions"]])
     np.testing.assert_array_equal(channels["onlooker_shares"], np.zeros(6))

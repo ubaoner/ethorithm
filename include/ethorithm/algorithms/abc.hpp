@@ -40,7 +40,20 @@ namespace ethorithm {
 //   "trials"          global, F: failed moves of each source since it last improved or was abandoned.
 //   "onlooker_shares" global, F: each source's share of the onlookers' roulette, as set when the last `onlooker` phase
 //                     started; adds up to 1 (within rounding). All 0 before the first.
+//
+// and these, which record each bee's last move. The point it tried is its position, the source its "source_index":
+//   "move_from"              agent, dimensions: the source's point just before the move.
+//   "move_from_fitness"      agent, 1: the source's objective value then.
+//   "move_partner"           agent, 1: the other source used; -1 if none.
+//   "move_partner_position"  agent, dimensions: that source's point then; without a partner, the same as "move_from".
+//   "move_dimension"         agent, 1: the dimension drawn to be changed; -1 if none.
+//   "move_kept"              agent, 1: 1 if the source moved to the point tried, else 0.
+//   "move_trials"            agent, 1: the source's trials right after the move.
+// The scout's row is overwritten when it lands: "move_from" is the abandoned point, partner and dimension are -1, kept
+// is 1 and trials 0. Clamping can leave the point tried equal to "move_from", also in the dimension drawn.
+//
 // Before the first step nobody has moved yet: employed bee i and onlooker F+i both stand on source i, and trials are 0.
+// "move_from" is then the bee's own point, with partner and dimension -1, kept 0 and trials 0.
 //
 // During a step everything is up to date at the start of each phase, best() included: at `employed` an observer sees
 // the end of the last step, at `onlooker` the employed bees' moves as well, and at `scout` also those of the
@@ -66,6 +79,11 @@ class Abc final : public ContinuousOptimizer {
   void place_bee(std::size_t bee, std::size_t source, const std::vector<double>& x, double fitness);
   // Moves a source to a new point with trials 0.
   void place_source(std::size_t source, const std::vector<double>& x, double fitness);
+  std::vector<double> source_point(std::size_t source) const;
+  // The record of a move: where it starts, without a partner; the partner; how it ended.
+  void record_start(std::size_t bee, const std::vector<double>& from, double fitness);
+  void record_partner(std::size_t bee, std::size_t partner, const std::vector<double>& point, std::size_t dimension);
+  void record_end(std::size_t bee, bool kept, std::size_t trials);
   std::vector<double> random_point();
   void try_move(std::size_t bee, std::size_t source);
 
@@ -80,6 +98,14 @@ class Abc final : public ContinuousOptimizer {
   std::vector<double> fitness_;         // 2 * sources
   std::vector<std::uint8_t> roles_;     // 2 * sources
   std::vector<std::size_t> source_index_;  // 2 * sources
+  // The move_* channels, 2 * sources rows each.
+  std::vector<double> move_from_;
+  std::vector<double> move_from_fitness_;
+  std::vector<double> move_partner_;
+  std::vector<double> move_partner_position_;
+  std::vector<double> move_dimension_;
+  std::vector<double> move_kept_;
+  std::vector<double> move_trials_;
   Solution best_;
 };
 

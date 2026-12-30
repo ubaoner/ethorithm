@@ -14,6 +14,8 @@ constexpr std::uint8_t EMPLOYED = 0;
 constexpr std::uint8_t ONLOOKER = 1;
 constexpr std::uint8_t SCOUT = 2;
 
+constexpr double NONE = -1.0;  // in move_partner and move_dimension
+
 }  // namespace
 
 ParamSchema Abc::schema() const {
@@ -45,6 +47,13 @@ Population Abc::population() const {
   pop.channels.push_back({"food_fitness", ChannelScope::Global, sources_, food_fitness_});
   pop.channels.push_back({"trials", ChannelScope::Global, sources_, numbers(trials_)});
   pop.channels.push_back({"onlooker_shares", ChannelScope::Global, sources_, onlooker_shares_});
+  pop.channels.push_back({"move_from", ChannelScope::Agent, dims_, move_from_});
+  pop.channels.push_back({"move_from_fitness", ChannelScope::Agent, 1, move_from_fitness_});
+  pop.channels.push_back({"move_partner", ChannelScope::Agent, 1, move_partner_});
+  pop.channels.push_back({"move_partner_position", ChannelScope::Agent, dims_, move_partner_position_});
+  pop.channels.push_back({"move_dimension", ChannelScope::Agent, 1, move_dimension_});
+  pop.channels.push_back({"move_kept", ChannelScope::Agent, 1, move_kept_});
+  pop.channels.push_back({"move_trials", ChannelScope::Agent, 1, move_trials_});
   return pop;
 }
 
@@ -75,6 +84,32 @@ void Abc::place_source(std::size_t source, const std::vector<double>& x, double 
   trials_[source] = 0;
 }
 
+std::vector<double> Abc::source_point(std::size_t source) const {
+  const auto row = food_positions_.begin() + static_cast<std::ptrdiff_t>(source * dims_);
+  return {row, row + static_cast<std::ptrdiff_t>(dims_)};
+}
+
+void Abc::record_start(std::size_t bee, const std::vector<double>& from, double fitness) {
+  const auto offset = static_cast<std::ptrdiff_t>(bee * dims_);
+  std::copy(from.begin(), from.end(), move_from_.begin() + offset);
+  std::copy(from.begin(), from.end(), move_partner_position_.begin() + offset);
+  move_from_fitness_[bee] = fitness;
+  move_partner_[bee] = NONE;
+  move_dimension_[bee] = NONE;
+}
+
+void Abc::record_partner(std::size_t bee, std::size_t partner, const std::vector<double>& point,
+                         std::size_t dimension) {
+  std::copy(point.begin(), point.end(), move_partner_position_.begin() + static_cast<std::ptrdiff_t>(bee * dims_));
+  move_partner_[bee] = static_cast<double>(partner);
+  move_dimension_[bee] = static_cast<double>(dimension);
+}
+
+void Abc::record_end(std::size_t bee, bool kept, std::size_t trials) {
+  move_kept_[bee] = kept ? 1.0 : 0.0;
+  move_trials_[bee] = static_cast<double>(trials);
+}
+
 std::vector<double> Abc::random_point() {
   const auto& p = problem();
   std::vector<double> x(dims_);
@@ -89,17 +124,22 @@ void Abc::try_move(std::size_t bee, std::size_t source) {
   if (partner >= source) ++partner;  // any source but this one
   const double phi = rng().uniform(-1.0, 1.0);
 
-  const auto row = food_positions_.begin() + static_cast<std::ptrdiff_t>(source * dims_);
-  std::vector<double> x(row, row + static_cast<std::ptrdiff_t>(dims_));
-  x[d] = std::clamp(x[d] + phi * (x[d] - food_positions_[partner * dims_ + d]), problem().lower()[d],
-                    problem().upper()[d]);
+  const std::vector<double> from = source_point(source);
+  const std::vector<double> other = source_point(partner);
+  std::vector<double> x = from;
+  x[d] = std::clamp(x[d] + phi * (x[d] - other[d]), problem().lower()[d], problem().upper()[d]);
   const double fitness = evaluate(x);
   place_bee(bee, source, x, fitness);
-  if (fitness < food_fitness_[source]) {
+  // The record waits for evaluate(): if the objective throws, the bee's row still shows its last move.
+  record_start(bee, from, food_fitness_[source]);
+  record_partner(bee, partner, other, d);
+  const bool kept = fitness < food_fitness_[source];
+  if (kept) {
     place_source(source, x, fitness);
   } else {
     ++trials_[source];
   }
+  record_end(bee, kept, trials_[source]);
 }
 
 void Abc::do_initialize(const ResolvedParams& params) {
@@ -116,13 +156,22 @@ void Abc::do_initialize(const ResolvedParams& params) {
   roles_.assign(2 * sources_, EMPLOYED);
   std::fill(roles_.begin() + static_cast<std::ptrdiff_t>(sources_), roles_.end(), ONLOOKER);
   source_index_.assign(2 * sources_, 0);
+  move_from_.assign(2 * sources_ * dims_, 0.0);
+  move_from_fitness_.assign(2 * sources_, 0.0);
+  move_partner_.assign(2 * sources_, NONE);
+  move_partner_position_.assign(2 * sources_ * dims_, 0.0);
+  move_dimension_.assign(2 * sources_, NONE);
+  move_kept_.assign(2 * sources_, 0.0);
+  move_trials_.assign(2 * sources_, 0.0);
   best_ = Solution{};
   for (std::size_t i = 0; i < sources_; ++i) {
     const std::vector<double> x = random_point();
     const double fitness = evaluate(x);
     place_source(i, x, fitness);
-    place_bee(i, i, x, fitness);
-    place_bee(sources_ + i, i, x, fitness);
+    for (const std::size_t bee : {i, sources_ + i}) {
+      place_bee(bee, i, x, fitness);
+      record_start(bee, x, fitness);
+    }
   }
 }
 
@@ -169,7 +218,9 @@ void Abc::do_step() {
   if (trials_[worn] > limit_) {
     const std::vector<double> x = random_point();
     const double fitness = evaluate(x);
+    record_start(worn, source_point(worn), food_fitness_[worn]);
     place_source(worn, x, fitness);
+    record_end(worn, true, trials_[worn]);
     place_bee(worn, worn, x, fitness);
     roles_[worn] = SCOUT;
   }
