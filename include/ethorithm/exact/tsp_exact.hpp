@@ -18,7 +18,7 @@ struct ExactTour {
 
 // Optimal closed tour starting at node 0 (Held-Karp dynamic programming). Costs are read as
 // cost(i, j), so asymmetric problems are handled. Throws std::invalid_argument if
-// problem.size() < 3 or > MAX_EXACT_STOPS.
+// problem.size() < 3 or > MAX_EXACT_STOPS, or if the costs are so large that the length of every tour overflows.
 ExactTour solve_tsp(const GraphProblem& problem);
 
 struct ExactCost {

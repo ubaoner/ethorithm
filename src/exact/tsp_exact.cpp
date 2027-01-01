@@ -56,6 +56,8 @@ ExactTour solve_tsp(const GraphProblem& problem) {
     }
   }
 
+  if (best == inf) throw std::invalid_argument("problem: the costs are too large, the length of every tour overflows");
+
   Tour reversed;
   reversed.reserve(n);
   std::size_t mask = full;
