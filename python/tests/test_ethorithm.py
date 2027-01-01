@@ -1792,7 +1792,12 @@ def test_solve_exact_is_right_about_maps_with_forbidden_legs():
                 sum(costs[a, b] for a, b in zip((0, *rest), (*rest, 0)))
                 for rest in itertools.permutations(range(1, 6))
             )
-            result = ethorithm.solve_exact(ethorithm.GraphProblem(points, costs))
+            problem = ethorithm.GraphProblem(points, costs)
+            if shortest > 1e300:  # no tour avoids the forbidden legs
+                with pytest.raises(ValueError, match="every tour is longer than 1e300"):
+                    ethorithm.solve_exact(problem)
+                continue
+            result = ethorithm.solve_exact(problem)
             assert result.proven
             assert result.length == pytest.approx(shortest, rel=1e-8)
 
