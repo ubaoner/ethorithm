@@ -15,6 +15,7 @@
 - `Ga::decode` refuses bits other than 0 and 1, `lo` above `hi` and a range that is not finite. It returned a meaningless number.
 - `ResolvedParams::integer` refuses a negative or too large value. Converting it was undefined.
 - `ContinuousProblem` refuses a `known_minimizer` that is not finite.
+- Python: Ctrl-C stops `solve_exact` also during its first node, which can take minutes on maps with thousands of stops.
 
 ## 0.10.0
 

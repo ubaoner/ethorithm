@@ -5,6 +5,8 @@
 #include <stdexcept>
 #include <string>
 
+#include "ethorithm/detail/checkpoint.hpp"
+
 namespace ethorithm {
 namespace detail {
 
@@ -133,6 +135,7 @@ std::size_t local_search(Costs m, Tour& t, std::size_t* two_opt_moves, std::size
   for (;;) {
     const Move move = improve_once(m, t, cursor);
     if (move == Move::None) break;
+    checkpoint();
     ++moves;
     if (move == Move::TwoOpt && two_opt_moves) ++*two_opt_moves;
     if (move == Move::OrOpt && or_opt_moves) ++*or_opt_moves;
@@ -280,6 +283,7 @@ AscentResult ascend(Costs m, std::vector<double>& pi, const Fixings* fix, double
   const std::size_t patience = std::max<std::size_t>(5, std::min<std::size_t>(20, iterations / 4));
   const double stop_at = std::isfinite(upper) ? upper - 1e-9 * std::fabs(upper) : upper;
   for (std::size_t k = 0; k < iterations; ++k) {
+    checkpoint();
     OneTree t = one_tree(m, pi, fix);
     ++result.iterations;
     if (!std::isfinite(t.cost)) {

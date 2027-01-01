@@ -22,6 +22,7 @@
 #include <utility>
 #include <vector>
 
+#include "ethorithm/detail/checkpoint.hpp"
 #include "ethorithm/detail/kmeans.hpp"
 #include "ethorithm/ethorithm.hpp"
 
@@ -880,21 +881,31 @@ py::tuple solve_exact(py::handle problem, py::handle max_seconds) {
   const auto elapsed = [start] { return std::chrono::duration<double>(Clock::now() - start).count(); };
 
   std::optional<et::exact::BranchAndBound> solver;
-  {
-    const Unlocked unlocked;
+  // Calls `work` without the interpreter lock, but takes it back every SLICE to let Python see Ctrl-C.
+  const auto run = [](const auto& work) {
+    std::optional<Unlocked> unlocked;
+    auto last = Clock::now();
+    const et::detail::AtCheckpoints at([&] {
+      if (Clock::now() - last < SLICE) return;
+      unlocked.reset();
+      check_signals();
+      unlocked.emplace();
+      last = Clock::now();
+    });
+    unlocked.emplace();
+    work();
+  };
+  run([&] {
     // A good first tour makes the search faster, and is the answer when the time runs out early.
     et::Tour tour = et::heuristics::nearest_neighbour(map);
     et::heuristics::local_search(map, et::heuristics::NeighbourLists(map), tour);
     solver.emplace(map, std::move(tour));
-  }
+  });
   // The time per node grows with the map, so the slices start small and grow only while they are quick.
   std::size_t nodes = 1;
   while (!solver->done() && elapsed() < seconds) {
     const auto slice_start = Clock::now();
-    {
-      const Unlocked unlocked;
-      solver->run(nodes);
-    }
+    run([&] { solver->run(nodes); });
     check_signals();
     if (Clock::now() - slice_start < SLICE) nodes = std::min(nodes * 2, MAX_SLICE_NODES);
     else nodes = std::max<std::size_t>(nodes / 2, 1);
