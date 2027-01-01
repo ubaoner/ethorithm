@@ -36,8 +36,8 @@ class RoadNetwork {
   std::size_t edge_index(std::size_t a, std::size_t b) const;
 
   // Shortest-path GraphProblem between stops (node indices). Throws std::invalid_argument
-  // for < 3 stops, duplicate stops, an out-of-range stop, or an unreachable pair; the message
-  // names the stop index ("stop 4 (node 1234) is unreachable from stop 0").
+  // for < 3 or > GraphProblem::MAX_COMPUTED_SIZE stops, duplicate stops, an out-of-range stop, or an
+  // unreachable pair; the message names the stop index ("stop 4 (node 1234) is unreachable from stop 0").
   // Remembers the stops for route().
   GraphProblem tour_problem(std::string name, const std::vector<std::size_t>& stops) const;
 
@@ -75,8 +75,8 @@ class RoadNetwork {
 // Holds a reference: the RoadNetwork must outlive the table.
 class StopTable {
  public:
-  // pool_nodes: road node index per pool position. Throws std::invalid_argument for an empty pool, an
-  // out-of-range node or a duplicate node.
+  // pool_nodes: road node index per pool position. Throws std::invalid_argument for an empty pool, more than
+  // GraphProblem::MAX_COMPUTED_SIZE stops, an out-of-range node or a duplicate node.
   StopTable(const RoadNetwork& network, std::vector<std::size_t> pool_nodes);
 
   std::size_t pool_size() const { return pool_.size(); }

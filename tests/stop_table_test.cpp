@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <numeric>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -10,6 +11,7 @@
 
 #include "ethorithm/problems/road_network.hpp"
 #include "ethorithm/rng.hpp"
+#include "support/failing_allocation.hpp"
 
 using namespace ethorithm;
 
@@ -229,4 +231,16 @@ TEST(RoadNetwork, EdgeIndex) {
   EXPECT_EQ(net.edge_index(0, 2), RoadNetwork::npos);
   EXPECT_EQ(net.edge_index(0, 7), RoadNetwork::npos);
   EXPECT_EQ(net.edge_count(), 3u);
+}
+
+// Both hold a table of stops * stops distances.
+TEST(StopTable, RefusesTooManyStops) {
+  const std::size_t n = GraphProblem::MAX_COMPUTED_SIZE + 1;
+  std::vector<std::size_t> all(n);
+  std::iota(all.begin(), all.end(), std::size_t{0});
+  const RoadNetwork net(std::vector<Point2>(n, Point2{0, 0}), {});
+  ethorithm::testing::largest_allocation = 0;
+  EXPECT_THROW(StopTable(net, all), std::invalid_argument);
+  EXPECT_THROW(net.tour_problem("x", all), std::invalid_argument);
+  EXPECT_LT(ethorithm::testing::largest_allocation, 10'000'000u);
 }

@@ -9,6 +9,8 @@
 namespace ethorithm {
 namespace tsp {
 
+// All of them throw std::invalid_argument for bad arguments and for more than GraphProblem::MAX_COMPUTED_SIZE points.
+
 // n uniform points in [0,width]x[0,height]. n >= 3, width/height > 0 and finite.
 GraphProblem random(std::size_t n, Seed seed, double width = 10.0, double height = 10.0);
 

@@ -7,6 +7,7 @@
 
 #include "detail/ant_walk.hpp"
 #include "detail/neighbour_search.hpp"
+#include "detail/table_size.hpp"
 #include "detail/tour_search.hpp"
 
 namespace ethorithm {
@@ -84,6 +85,7 @@ void AntColony::add_explain_channels(Population& pop) const {
 
 void AntColony::on_explain_changed() {
   if (explain()) {
+    check_table("explain recording, ants * (stops - 1) * stops", {ants_, n_ - 1, n_}, MAX_RECORDED_CHOICES);
     explain_choices_.assign(ants_ * (n_ - 1) * n_, 0.0);
     explain_deposit_.assign(ants_, 0.0);
     explain_raw_tours_.assign(ants_ * n_, 0.0);

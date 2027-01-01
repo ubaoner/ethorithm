@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <cstddef>
 #include <limits>
 #include <stdexcept>
 #include <string>
@@ -7,6 +8,8 @@
 
 #include "ethorithm/problems/benchmarks.hpp"
 #include "ethorithm/problems/continuous_problem.hpp"
+#include "ethorithm/registry.hpp"
+#include "support/failing_allocation.hpp"
 
 using namespace ethorithm;
 
@@ -107,4 +110,30 @@ TEST(ContinuousProblem, CustomFromData) {
   EXPECT_EQ(p.dimensions(), 2u);
   EXPECT_DOUBLE_EQ(p.evaluate({2, 1}), 7.0);
   EXPECT_TRUE(p.known_minimizer().empty());
+}
+
+TEST(Benchmarks, RefusesTooManyDimensions) {
+  const std::size_t huge = std::numeric_limits<std::size_t>::max();
+  ethorithm::testing::largest_allocation = 0;
+  for (const auto& name : benchmarks::names()) {
+    for (const std::size_t dims : {benchmarks::MAX_DIMS + 1, huge}) {
+      EXPECT_THROW(benchmarks::by_name(name, dims), std::invalid_argument) << name << " " << dims;
+    }
+  }
+  EXPECT_LT(ethorithm::testing::largest_allocation, 1'000'000u);
+}
+
+// Agents times dimensions: each is allowed, but not both at their largest.
+TEST(ContinuousProblem, OptimizersRefusePopulationsThatAreTooLarge) {
+  const ContinuousProblem problem = benchmarks::sphere(150'000);
+  for (const char* id : {"pso", "ga", "abc"}) {
+    SCOPED_TRACE(id);
+    auto optimizer = make_continuous(id);
+    const Params many = Params().set(id == std::string("abc") ? "food_sources" : "population_size",
+                                     id == std::string("abc") ? 500 : 1000);
+    ethorithm::testing::largest_allocation = 0;
+    EXPECT_THROW(optimizer->initialize(problem, many, 1), std::invalid_argument);
+    EXPECT_FALSE(optimizer->initialized());
+    EXPECT_LT(ethorithm::testing::largest_allocation, 10'000'000u);
+  }
 }

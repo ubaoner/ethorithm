@@ -18,11 +18,15 @@ using Tour = std::vector<std::size_t>;
 // A complete weighted graph over 2D points, used for tour problems.
 class GraphProblem {
  public:
+  // The most points the library computes a cost matrix for: n*n doubles, 3.2 GB. A larger one must come from you.
+  static constexpr std::size_t MAX_COMPUTED_SIZE = 20'000;
+
   // cost is n*n, row-major. Throws std::invalid_argument for fewer than 3 points,
   // non-finite points, a wrongly sized cost matrix, or negative / non-finite costs.
   GraphProblem(std::string name, std::vector<Point2> points, std::vector<double> cost);
 
-  // Euclidean cost between points.
+  // Euclidean cost between points. Throws std::invalid_argument for fewer than 3 points or more than
+  // MAX_COMPUTED_SIZE, non-finite points, and points so far apart that a distance is not finite.
   static GraphProblem from_points(std::string name, std::vector<Point2> points);
 
   const std::string& name() const { return name_; }

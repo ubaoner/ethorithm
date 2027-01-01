@@ -15,6 +15,13 @@ namespace {
 constexpr std::size_t NO_NODE = static_cast<std::size_t>(-1);
 constexpr std::uint32_t NO_ROUTE = static_cast<std::uint32_t>(-1);
 
+// Both users hold a table of stops * stops distances.
+void check_stop_count(const std::string& field, std::size_t stops) {
+  if (stops > GraphProblem::MAX_COMPUTED_SIZE)
+    throw std::invalid_argument(field + ": at most " + std::to_string(GraphProblem::MAX_COMPUTED_SIZE) +
+                                " stops, because there is a distance for every pair");
+}
+
 std::string stop_label(std::size_t position, std::size_t node) {
   return "stop " + std::to_string(position) + " (node " + std::to_string(node) + ")";
 }
@@ -98,6 +105,7 @@ void RoadNetwork::shortest_paths(std::size_t source, std::vector<double>& dist,
 GraphProblem RoadNetwork::tour_problem(std::string name,
                                        const std::vector<std::size_t>& stops) const {
   if (stops.size() < 3) throw std::invalid_argument("a tour needs at least 3 stops");
+  check_stop_count("stops", stops.size());
   std::set<std::size_t> seen;
   for (std::size_t i = 0; i < stops.size(); ++i) {
     if (stops[i] >= nodes_.size())
@@ -161,6 +169,7 @@ std::vector<std::size_t> RoadNetwork::route(std::size_t a, std::size_t b) const 
 StopTable::StopTable(const RoadNetwork& network, std::vector<std::size_t> pool_nodes)
     : network_(network), pool_(std::move(pool_nodes)) {
   if (pool_.empty()) throw std::invalid_argument("StopTable needs at least one pool stop");
+  check_stop_count("pool_nodes", pool_.size());
   if (network_.node_count() > static_cast<std::size_t>(NO_ROUTE))
     throw std::invalid_argument("StopTable supports road networks of up to 2^32 - 1 nodes");
   std::set<std::size_t> seen;

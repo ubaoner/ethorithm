@@ -16,10 +16,18 @@ void require_positive_finite(double v, const char* field) {
     throw std::invalid_argument(std::string(field) + ": must be positive and finite");
   }
 }
+
+void require_city_count(std::size_t n) {
+  if (n < 3) throw std::invalid_argument("n: a tour needs at least 3 cities");
+  if (n > GraphProblem::MAX_COMPUTED_SIZE) {
+    throw std::invalid_argument("n: at most " + std::to_string(GraphProblem::MAX_COMPUTED_SIZE) +
+                                " cities, because the cost matrix holds n * n numbers");
+  }
+}
 }  // namespace
 
 GraphProblem random(std::size_t n, Seed seed, double width, double height) {
-  if (n < 3) throw std::invalid_argument("n: a tour needs at least 3 cities");
+  require_city_count(n);
   require_positive_finite(width, "width");
   require_positive_finite(height, "height");
   Rng rng(seed);
@@ -34,7 +42,7 @@ GraphProblem random(std::size_t n, Seed seed, double width, double height) {
 }
 
 GraphProblem circle(std::size_t n, double radius) {
-  if (n < 3) throw std::invalid_argument("n: a tour needs at least 3 cities");
+  require_city_count(n);
   require_positive_finite(radius, "radius");
   std::vector<Point2> pts;
   pts.reserve(n);
@@ -46,8 +54,13 @@ GraphProblem circle(std::size_t n, double radius) {
 }
 
 GraphProblem grid(std::size_t rows, std::size_t cols, double spacing) {
-  if (rows == 0 || cols == 0 || rows > 1000000 || cols > 1000000 || rows * cols < 3) {
+  constexpr std::size_t most = GraphProblem::MAX_COMPUTED_SIZE;
+  if (rows == 0 || cols == 0 || (rows < 3 && cols < 3 && rows * cols < 3)) {
     throw std::invalid_argument("rows/cols: grid needs at least 3 cities");
+  }
+  if (rows > most / cols) {  // rows * cols could wrap around
+    throw std::invalid_argument("rows/cols: at most " + std::to_string(most) +
+                                " cities, because the cost matrix holds n * n numbers");
   }
   require_positive_finite(spacing, "spacing");
   std::vector<Point2> pts;

@@ -1,9 +1,12 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <cstddef>
+#include <functional>
 #include <limits>
 #include <numeric>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 #include "ethorithm/algorithms/nearest_untangle.hpp"
@@ -11,6 +14,7 @@
 #include "ethorithm/heuristics/tsp_heuristics.hpp"
 #include "ethorithm/problems/graph_problem.hpp"
 #include "ethorithm/problems/tsp.hpp"
+#include "support/failing_allocation.hpp"
 
 using namespace ethorithm;
 
@@ -180,4 +184,40 @@ TEST(Tsp, BadParametersThrow) {
   EXPECT_THROW(tsp::grid(1, 2), std::invalid_argument);
   EXPECT_THROW(tsp::grid(2, 2, 0.0), std::invalid_argument);
   EXPECT_THROW(tsp::grid(0, 5), std::invalid_argument);
+}
+
+namespace {
+
+void expect_refused(const char* field, const std::function<void()>& make) {
+  SCOPED_TRACE(field);
+  ethorithm::testing::largest_allocation = 0;
+  try {
+    make();
+    ADD_FAILURE() << "expected std::invalid_argument";
+  } catch (const std::invalid_argument& e) {
+    EXPECT_EQ(std::string(e.what()).rfind(field, 0), 0u) << e.what();
+  }
+  EXPECT_LT(ethorithm::testing::largest_allocation, 10'000'000u) << "it allocated before it refused";
+}
+
+}  // namespace
+
+// n * n costs: without a limit, a mistyped size takes all memory there is.
+TEST(GraphProblem, RefusesToComputeTooManyCosts) {
+  const std::size_t most = GraphProblem::MAX_COMPUTED_SIZE;
+  const std::size_t huge = std::numeric_limits<std::size_t>::max();
+  for (const std::size_t n : {most + 1, huge / 2, huge}) {
+    expect_refused("n:", [n] { tsp::random(n, 1); });
+    expect_refused("n:", [n] { tsp::circle(n); });
+  }
+  expect_refused("rows/cols:", [&] { tsp::grid(most / 2 + 1, 2); });
+  expect_refused("rows/cols:", [&] { tsp::grid(1000000, 1000000); });
+  expect_refused("rows/cols:", [&] { tsp::grid(huge, huge); });
+  const std::vector<Point2> points(most + 1, Point2{0, 0});
+  expect_refused("points:", [&] { GraphProblem::from_points("x", points); });
+}
+
+TEST(GraphProblem, SaysWhenPointsAreTooFarApart) {
+  expect_refused("points:", [] { GraphProblem::from_points("x", {{1e308, 0}, {-1e308, 0}, {0, 0}}); });
+  expect_refused("points:", [] { tsp::circle(5, 1.5e308); });
 }

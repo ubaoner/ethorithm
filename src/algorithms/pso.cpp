@@ -4,6 +4,9 @@
 #include <cmath>
 #include <limits>
 #include <stdexcept>
+#include <string>
+
+#include "detail/table_size.hpp"
 
 namespace ethorithm {
 
@@ -76,6 +79,7 @@ void Pso::do_initialize(const ResolvedParams& params) {
   social_ = params.real("social");
   const double vfrac = params.real("max_velocity_fraction");
   dims_ = p.dimensions();
+  detail::check_table("population_size * dimensions", {count_, dims_}, detail::MAX_COORDINATES);
 
   max_velocity_.assign(dims_, 0.0);
   for (std::size_t d = 0; d < dims_; ++d) {

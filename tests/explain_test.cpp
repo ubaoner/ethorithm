@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <initializer_list>
 #include <new>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -371,5 +372,26 @@ TEST(Explain, RunningOutOfMemoryLeavesItOff) {
   for (const char* id : {"aco", "mmas"}) {
     SCOPED_TRACE(id);
     expect_failed_set_explain_changes_nothing(*make_graph(id), *make_graph(id), tsp::circle(8, 5.0));
+  }
+}
+
+// 500 ants on 1500 stops would record more than a thousand million numbers, 9 GB. Where the system hands out memory it
+// does not have, no bad_alloc comes: the process ends instead.
+TEST(Explain, RefusesARecordingThatIsTooLarge) {
+  const GraphProblem map = tsp::random(1500, 1);
+  for (const char* id : {"aco", "mmas"}) {
+    SCOPED_TRACE(id);
+    auto ants = make_graph(id);
+    ants->initialize(map, P({{"ant_count", 500}}), 1);
+    ethorithm::testing::largest_allocation = 0;
+    EXPECT_THROW(ants->set_explain(true), std::invalid_argument);
+    EXPECT_FALSE(ants->explain());
+    EXPECT_FALSE(has_explain_channel(ants->population()));
+
+    auto recording = make_graph(id);
+    recording->set_explain(true);
+    EXPECT_THROW(recording->initialize(map, P({{"ant_count", 500}}), 1), std::invalid_argument);
+    EXPECT_LT(ethorithm::testing::largest_allocation, 100'000'000u);
+    EXPECT_NO_THROW(recording->initialize(tsp::random(10, 1), P({{"ant_count", 500}}), 1));
   }
 }
