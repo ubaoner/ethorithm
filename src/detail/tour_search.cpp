@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
+#include <string>
 
 namespace ethorithm {
 namespace detail {
@@ -228,12 +229,53 @@ OneTree one_tree(Costs m, const std::vector<double>& pi, const Fixings* fix) {
   return tree;
 }
 
+void check_tree_cost(Costs m, const std::string& who) {
+  // Every tour holds a 1-tree, so it is at least as long as the cheapest one.
+  if (!(one_tree(m, std::vector<double>(m.n, 0.0), nullptr).cost <= MAX_TREE_COST))
+    throw std::invalid_argument(who + ": the costs are too large, every tour is longer than 1e300");
+}
+
+namespace {
+
+// A length no tour of the map is much below: the bound found so far or, while that is 0, the cheapest leg that costs
+// anything (0 if none does).
+double known_scale(Costs m, double bound) {
+  if (bound > 0.0) return bound;
+  double cheapest = std::numeric_limits<double>::infinity();
+  for (std::size_t i = 0; i < m.n; ++i) {
+    for (std::size_t j = 0; j < m.n; ++j) {
+      if (i != j && m(i, j) > 0.0) cheapest = std::min(cheapest, m(i, j));
+    }
+  }
+  return std::isfinite(cheapest) ? cheapest : 0.0;
+}
+
+// The penalties cancel out in a 1-tree's cost, but their rounding errors do not. Whether those errors stay below about
+// 1e-9 of `scale`.
+bool negligible_rounding(const std::vector<double>& pi, double scale) {
+  const double limit = scale * (1e-9 / (8.0 * static_cast<double>(pi.size()) * std::numeric_limits<double>::epsilon()));
+  // Written so that NaN is refused too.
+  return std::all_of(pi.begin(), pi.end(), [limit](double p) { return std::fabs(p) <= limit; });
+}
+
+void move_penalties(std::vector<double>& pi, const OneTree& tree, double step) {
+  for (std::size_t i = 0; i < pi.size(); ++i) pi[i] += step * static_cast<double>(tree.degree[i] - 2);
+}
+
+double degree_norm(const OneTree& tree) {
+  double norm = 0.0;
+  for (const int degree : tree.degree) norm += static_cast<double>((degree - 2) * (degree - 2));
+  return norm;
+}
+
+}  // namespace
+
 AscentResult ascend(Costs m, std::vector<double>& pi, const Fixings* fix, double upper, std::size_t iterations,
                     double initial_step) {
-  const std::size_t n = m.n;
   AscentResult result;
   std::vector<double> best_pi = pi;
   double lambda = initial_step;
+  double aim = upper;
   std::size_t since = 0;
   const std::size_t patience = std::max<std::size_t>(5, std::min<std::size_t>(20, iterations / 4));
   const double stop_at = std::isfinite(upper) ? upper - 1e-9 * std::fabs(upper) : upper;
@@ -245,8 +287,7 @@ AscentResult ascend(Costs m, std::vector<double>& pi, const Fixings* fix, double
       pi = best_pi;
       return result;
     }
-    double norm = 0.0;
-    for (std::size_t i = 0; i < n; ++i) norm += static_cast<double>((t.degree[i] - 2) * (t.degree[i] - 2));
+    const double norm = degree_norm(t);
     if (norm == 0.0) {
       // A tour: its 1-tree cost is its real length, optimal under the fixings.
       result.bound = std::max(result.bound, t.cost);
@@ -264,9 +305,18 @@ AscentResult ascend(Costs m, std::vector<double>& pi, const Fixings* fix, double
       since = 0;
     }
     if (result.bound >= stop_at || lambda < 1e-7) break;
-    const double target = std::isfinite(upper) ? upper : result.bound + 0.05 * std::fabs(result.bound) + 1.0;
+    const double target = std::isfinite(aim) ? aim : result.bound + 0.05 * std::fabs(result.bound) + 1.0;
     const double step = lambda * (target - t.cost) / norm;
-    for (std::size_t i = 0; i < n; ++i) pi[i] += step * static_cast<double>(t.degree[i] - 2);
+    move_penalties(pi, t, step);
+    const double scale = known_scale(m, result.bound);
+    if (!negligible_rounding(pi, scale)) {
+      // The aim is far beyond any good tour, such as the length of one over a leg that is priced to be avoided. Go on
+      // from the best penalties with an aim closer to the bound.
+      aim = result.bound + scale;
+      pi = best_pi;
+      move_penalties(pi, result.tree, lambda * (aim - result.bound) / degree_norm(result.tree));
+      if (!negligible_rounding(pi, scale)) break;
+    }
   }
   pi = best_pi;
   return result;

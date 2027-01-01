@@ -162,3 +162,32 @@ TEST(BranchAndBound, ProofRateAt60) {
   }
   std::cout << proven << "/" << runs << " proven within 5 s\n";
 }
+
+// "There is no road here", written as a huge cost, on a leg of the tour the search starts from.
+TEST(BranchAndBound, ProvesTheRealOptimumDespiteForbiddenLegs) {
+  Rng rng(5);
+  for (int round = 0; round < 400; ++round) {
+    const std::size_t n = 4 + rng.uniform_index(8);
+    const double price = std::pow(10.0, 6.0 + static_cast<double>(rng.uniform_index(303)));
+    SCOPED_TRACE(testing::Message() << "round " << round << " stops " << n << " price " << price);
+    const GraphProblem base = tsp::random(n, static_cast<Seed>(round));
+    std::vector<double> cost = base.costs();
+    for (std::size_t k = 1 + rng.uniform_index(3); k > 0; --k) {
+      const std::size_t i = rng.uniform_index(n);
+      const std::size_t j = (i + 1) % n;
+      cost[i * n + j] = cost[j * n + i] = price;
+    }
+    const GraphProblem p("forbidden legs", base.points(), cost);
+    const double opt = exact::solve_tsp(p).length;
+    exact::BranchAndBound bnb(p, identity(n));
+    bnb.run(100000);
+    ASSERT_TRUE(bnb.done());
+    ASSERT_LE(bnb.best_length(), opt * (1 + 1e-8));
+    ASSERT_GE(bnb.best_length(), opt * (1 - 1e-8));
+  }
+}
+
+TEST(BranchAndBound, RefusesCostsWhoseSumOverflows) {
+  const GraphProblem p("huge", {{0, 0}, {1, 0}, {1, 1}, {0, 1}}, std::vector<double>(16, 1e308));
+  EXPECT_THROW(exact::BranchAndBound(p, identity(4)), std::invalid_argument);
+}

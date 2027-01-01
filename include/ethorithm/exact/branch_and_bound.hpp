@@ -18,7 +18,7 @@ namespace exact {
 class BranchAndBound {
  public:
   // upper_bound_tour: any tour (a permutation of [0, n)), ideally a good one. Throws std::invalid_argument
-  // for asymmetric costs or a bad tour. Copies the costs.
+  // for asymmetric costs, a bad tour, or costs so large that every tour is longer than 1e300. Copies the costs.
   BranchAndBound(const GraphProblem& p, Tour upper_bound_tour);
 
   void run(std::size_t max_nodes);

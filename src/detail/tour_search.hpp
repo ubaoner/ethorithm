@@ -5,6 +5,7 @@
 
 #include <cstddef>
 #include <limits>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -69,9 +70,16 @@ struct AscentResult {
 
 // Subgradient ascent on the penalties pi (warm start: pi as given; on return pi holds the best penalties).
 // Stops after `iterations`, when a tour appears, when the bound reaches `upper` (minus a 1e-9 relative
-// tolerance) or when the step size dies. bound is +inf when the fixings are infeasible.
+// tolerance) or when the step size dies. bound is +inf when the fixings are infeasible. Never lets the penalties grow so
+// large that rounding could lift the bound above a tour. Needs costs that pass check_tree_cost().
 AscentResult ascend(Costs m, std::vector<double>& pi, const Fixings* fix, double upper, std::size_t iterations,
                     double initial_step);
+
+// Largest cost of the cheapest 1-tree that ascend() can work with: beyond it, sums could overflow.
+constexpr double MAX_TREE_COST = 1e300;
+
+// Throws std::invalid_argument, starting with `who`, when even the cheapest 1-tree costs more than MAX_TREE_COST.
+void check_tree_cost(Costs m, const std::string& who);
 
 // The tour formed by a 1-tree whose degrees are all 2, starting at 0.
 Tour tour_from_tree(std::size_t n, const OneTree& tree);
