@@ -150,3 +150,16 @@ TEST(RoadNetwork, AcoSolvesRoadTour) {
   for (int i = 0; i < 50; ++i) aco.step();
   EXPECT_LE(aco.best().fitness, 1.05 * best);
 }
+
+// Both used to index past the end of the nodes.
+TEST(RoadNetwork, ShortestPathsRefusesNodesThatDoNotExist) {
+  const RoadNetwork net = make_grid(3);
+  std::vector<double> dist;
+  std::vector<std::size_t> pred;
+  EXPECT_THROW(net.shortest_paths(9, dist, pred), std::invalid_argument);
+  EXPECT_THROW(net.shortest_paths(RoadNetwork::npos, dist, pred), std::invalid_argument);
+  const std::vector<std::size_t> targets = {1, 9};
+  EXPECT_THROW(net.shortest_paths(0, dist, pred, &targets), std::invalid_argument);
+  EXPECT_NO_THROW(net.shortest_paths(8, dist, pred));
+  EXPECT_DOUBLE_EQ(dist[0], 4.0);
+}

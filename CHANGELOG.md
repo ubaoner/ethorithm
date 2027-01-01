@@ -6,6 +6,7 @@
 - `held_karp_bound` and `BranchAndBound` refuse costs so large that every tour is longer than 1e300. Sums overflowed, and the result was infinite.
 - `solve_tsp` refuses costs so large that the length of every tour overflows. It returned a list of stops that was not a tour.
 - `MultiStart` has a tour after its first start even when the length of every tour overflows. Its best tour stayed empty.
+- `RoadNetwork::shortest_paths` refuses a source or target that is not a node. It read and wrote out of bounds.
 
 ## 0.10.0
 
