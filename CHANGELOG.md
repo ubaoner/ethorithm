@@ -12,6 +12,9 @@
 - Sizes that would need far too much memory are refused with `std::invalid_argument` before anything is allocated: more than 20,000 cities or stops (`GraphProblem::MAX_COMPUTED_SIZE`) in `GraphProblem::from_points`, the `tsp` generators, `RoadNetwork::tour_problem` and `StopTable`, more than 1,000,000 dimensions (`benchmarks::MAX_DIMS`) in the benchmark functions, populations of more than 100,000,000 coordinates in `pso`, `ga` and `abc`, or of more than 1,000,000,000 bits in `ga`, and an explain recording of more than 1,000,000,000 numbers in `aco` and `mmas`. A `GraphProblem` with your own cost matrix has no such limit.
 - `GraphProblem::from_points` says when points are too far apart for a finite distance. The message was about the cost matrix.
 - `pso` refuses bounds so wide (around 1e308) that the pulls on a particle could overflow and cancel out. Its velocity became NaN, and the particle was lost for the rest of the run.
+- `Ga::decode` refuses bits other than 0 and 1, `lo` above `hi` and a range that is not finite. It returned a meaningless number.
+- `ResolvedParams::integer` refuses a negative or too large value. Converting it was undefined.
+- `ContinuousProblem` refuses a `known_minimizer` that is not finite.
 
 ## 0.10.0
 

@@ -47,8 +47,10 @@ Solution Ga::best() const {
   return best_;
 }
 
-double Ga::decode(const std::uint8_t* bits, std::size_t count, double lo, double hi) {
-  if (count < 1 || count > 32) throw std::invalid_argument("count: must be between 1 and 32 bits");
+namespace {
+
+// Ga::decode without its checks.
+double decode_bits(const std::uint8_t* bits, std::size_t count, double lo, double hi) {
   std::uint64_t value = 0;
   for (std::size_t b = 0; b < count; ++b) value = value << 1 | bits[b];
   const std::uint64_t max = (std::uint64_t{1} << count) - 1;
@@ -57,10 +59,22 @@ double Ga::decode(const std::uint8_t* bits, std::size_t count, double lo, double
   return std::min(hi, lo + (hi - lo) * fraction);
 }
 
+}  // namespace
+
+double Ga::decode(const std::uint8_t* bits, std::size_t count, double lo, double hi) {
+  if (count < 1 || count > 32) throw std::invalid_argument("count: must be between 1 and 32 bits");
+  for (std::size_t b = 0; b < count; ++b) {
+    if (bits[b] > 1) throw std::invalid_argument("bits: must each be 0 or 1");
+  }
+  // Written so that NaN is refused too.
+  if (!(lo <= hi) || !std::isfinite(hi - lo)) throw std::invalid_argument("lo: must not be above hi, with a finite range");
+  return decode_bits(bits, count, lo, hi);
+}
+
 double Ga::evaluate(const std::uint8_t* chromosome, std::vector<double>& x) {
   const auto& p = problem();
   for (std::size_t d = 0; d < dims_; ++d) {
-    x[d] = decode(chromosome + d * bits_, bits_, p.lower()[d], p.upper()[d]);
+    x[d] = decode_bits(chromosome + d * bits_, bits_, p.lower()[d], p.upper()[d]);
   }
   double fitness = p.evaluate(x);
   // NaN compares false with everything, so it would break the sort for elites and could win tournaments.

@@ -399,3 +399,15 @@ TEST(Ga, ResultsAreBitIdentical) {
   }
 }
 #endif
+
+TEST(Ga, DecodeRefusesBadInput) {
+  const std::uint8_t good[2] = {0, 1};
+  const std::uint8_t bad[2] = {0, 7};
+  const double max = std::numeric_limits<double>::max();
+  EXPECT_THROW(Ga::decode(bad, 2, 0.0, 1.0), std::invalid_argument);
+  EXPECT_THROW(Ga::decode(good, 2, 1.0, 0.0), std::invalid_argument);
+  EXPECT_THROW(Ga::decode(good, 2, std::nan(""), 1.0), std::invalid_argument);
+  EXPECT_THROW(Ga::decode(good, 2, 0.0, INF), std::invalid_argument);
+  EXPECT_THROW(Ga::decode(good, 2, -max, max), std::invalid_argument);
+  EXPECT_EQ(Ga::decode(good, 2, 2.0, 2.0), 2.0);
+}

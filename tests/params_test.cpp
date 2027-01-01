@@ -102,4 +102,14 @@ TEST(Params, ValidateSchemaRejects) {
       bad({{"nan_default", ParamType::Real, 0, 1, std::nan(""), "d"}}), "nan_default");
 }
 
+// A negative number has no std::size_t: converting it is undefined.
+TEST(Params, IntegerRefusesWhatIsNoCount) {
+  const ParamSchema schema = {{"offset", ParamType::Integer, -10, 1e300, 0, "d"}};
+  expect_invalid_argument_mentioning([&] { resolve(schema, Params().set("offset", -5)).integer("offset"); }, "offset");
+  expect_invalid_argument_mentioning([&] { resolve(schema, Params().set("offset", 1e300)).integer("offset"); },
+                                     "offset");
+  EXPECT_EQ(resolve(schema, Params().set("offset", 7)).integer("offset"), 7u);
+  EXPECT_EQ(resolve(schema, Params().set("offset", -5)).real("offset"), -5.0);
+}
+
 }  // namespace

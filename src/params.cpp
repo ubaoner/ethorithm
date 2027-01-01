@@ -1,6 +1,7 @@
 #include "ethorithm/params.hpp"
 
 #include <cmath>
+#include <limits>
 #include <set>
 #include <sstream>
 #include <utility>
@@ -28,7 +29,11 @@ double ResolvedParams::real(const std::string& name) const {
 }
 
 std::size_t ResolvedParams::integer(const std::string& name) const {
-  return static_cast<std::size_t>(real(name));
+  const double value = real(name);
+  // Converting what does not fit is undefined. 2^64 (or 2^32) is exact as a double, the largest std::size_t need not be.
+  if (!(value > -1.0 && value < std::ldexp(1.0, std::numeric_limits<std::size_t>::digits)))
+    throw std::invalid_argument("parameter '" + name + "' is not a count: it is negative or too large");
+  return static_cast<std::size_t>(value);
 }
 
 void validate_schema(const ParamSchema& schema) {
