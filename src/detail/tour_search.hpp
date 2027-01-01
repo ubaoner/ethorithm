@@ -68,15 +68,25 @@ struct AscentResult {
   OneTree tree;       // the 1-tree at the best penalties
 };
 
+// The longest tour, and the dearest leg, that ascend() works with: beyond it, sums could overflow.
+constexpr double MAX_TREE_COST = 1e300;
+
 // Subgradient ascent on the penalties pi (warm start: pi as given; on return pi holds the best penalties).
 // Stops after `iterations`, when a tour appears, when the bound reaches `upper` (minus a 1e-9 relative
 // tolerance) or when the step size dies. bound is +inf when the fixings are infeasible. Never lets the penalties grow so
-// large that rounding could lift the bound above a tour. Needs costs that pass check_tree_cost().
+// large that rounding could lift the bound above a tour. Needs legs of at most MAX_TREE_COST; see cap_costs().
+// cheapest: cheapest_leg(m).
 AscentResult ascend(Costs m, std::vector<double>& pi, const Fixings* fix, double upper, std::size_t iterations,
-                    double initial_step);
+                    double initial_step, double cheapest);
 
-// Largest cost of the cheapest 1-tree that ascend() can work with: beyond it, sums could overflow.
-constexpr double MAX_TREE_COST = 1e300;
+// The cost of the cheapest leg that costs anything, 0 if none does.
+double cheapest_leg(Costs m);
+
+// The costs with every leg above MAX_TREE_COST at MAX_TREE_COST; empty if there is no such leg. A bound for these costs
+// is one for the real costs too. And the shortest tour is the same, unless every tour is longer than MAX_TREE_COST.
+std::vector<double> cap_costs(Costs m);
+
+[[noreturn]] void refuse_tree_cost(const std::string& who);
 
 // Throws std::invalid_argument, starting with `who`, when even the cheapest 1-tree costs more than MAX_TREE_COST.
 void check_tree_cost(Costs m, const std::string& who);

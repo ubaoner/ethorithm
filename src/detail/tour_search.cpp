@@ -232,18 +232,7 @@ OneTree one_tree(Costs m, const std::vector<double>& pi, const Fixings* fix) {
   return tree;
 }
 
-void check_tree_cost(Costs m, const std::string& who) {
-  // Every tour holds a 1-tree, so it is at least as long as the cheapest one.
-  if (!(one_tree(m, std::vector<double>(m.n, 0.0), nullptr).cost <= MAX_TREE_COST))
-    throw std::invalid_argument(who + ": the costs are too large, every tour is longer than 1e300");
-}
-
-namespace {
-
-// A length no tour of the map is much below: the bound found so far or, while that is 0, the cheapest leg that costs
-// anything (0 if none does).
-double known_scale(Costs m, double bound) {
-  if (bound > 0.0) return bound;
+double cheapest_leg(Costs m) {
   double cheapest = std::numeric_limits<double>::infinity();
   for (std::size_t i = 0; i < m.n; ++i) {
     for (std::size_t j = 0; j < m.n; ++j) {
@@ -252,6 +241,25 @@ double known_scale(Costs m, double bound) {
   }
   return std::isfinite(cheapest) ? cheapest : 0.0;
 }
+
+std::vector<double> cap_costs(Costs m) {
+  const double* end = m.c + m.n * m.n;
+  if (std::none_of(m.c, end, [](double c) { return c > MAX_TREE_COST; })) return {};
+  std::vector<double> capped(m.c, end);
+  for (double& c : capped) c = std::min(c, MAX_TREE_COST);
+  return capped;
+}
+
+void refuse_tree_cost(const std::string& who) {
+  throw std::invalid_argument(who + ": the costs are too large, every tour is longer than 1e300");
+}
+
+void check_tree_cost(Costs m, const std::string& who) {
+  // Every tour holds a 1-tree, so it is at least as long as the cheapest one.
+  if (!(one_tree(m, std::vector<double>(m.n, 0.0), nullptr).cost <= MAX_TREE_COST)) refuse_tree_cost(who);
+}
+
+namespace {
 
 // The penalties cancel out in a 1-tree's cost, but their rounding errors do not. Whether those errors stay below about
 // 1e-9 of `scale`.
@@ -274,8 +282,12 @@ double degree_norm(const OneTree& tree) {
 }  // namespace
 
 AscentResult ascend(Costs m, std::vector<double>& pi, const Fixings* fix, double upper, std::size_t iterations,
-                    double initial_step) {
+                    double initial_step, double cheapest) {
   AscentResult result;
+  // A tour costs nothing or at least as much as the cheapest leg, so what is far below that is a rounding error.
+  const auto settle = [&result, cheapest] {
+    if (result.bound > 0.0 && result.bound < 1e-9 * cheapest) result.bound = 0.0;
+  };
   std::vector<double> best_pi = pi;
   double lambda = initial_step;
   double aim = upper;
@@ -297,6 +309,7 @@ AscentResult ascend(Costs m, std::vector<double>& pi, const Fixings* fix, double
       result.bound = std::max(result.bound, t.cost);
       result.tour = true;
       result.tree = std::move(t);
+      settle();
       return result;  // pi stays at the penalties that produced the tour
     }
     if (t.cost > result.bound) {
@@ -312,7 +325,8 @@ AscentResult ascend(Costs m, std::vector<double>& pi, const Fixings* fix, double
     const double target = std::isfinite(aim) ? aim : result.bound + 0.05 * std::fabs(result.bound) + 1.0;
     const double step = lambda * (target - t.cost) / norm;
     move_penalties(pi, t, step);
-    const double scale = known_scale(m, result.bound);
+    // A length no tour of the map is much below.
+    const double scale = std::min(result.bound > 0.0 ? result.bound : cheapest, MAX_TREE_COST);
     if (!negligible_rounding(pi, scale)) {
       // The aim is far beyond any good tour, such as the length of one over a leg that is priced to be avoided. Go on
       // from the best penalties with an aim closer to the bound.
@@ -323,6 +337,7 @@ AscentResult ascend(Costs m, std::vector<double>& pi, const Fixings* fix, double
     }
   }
   pi = best_pi;
+  settle();
   return result;
 }
 

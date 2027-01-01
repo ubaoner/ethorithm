@@ -15,6 +15,7 @@ namespace exact {
 namespace {
 constexpr std::size_t ROOT_ITERATIONS = 1000;
 constexpr std::size_t NODE_ITERATIONS = 50;
+constexpr const char* WHO = "branch-and-bound";
 constexpr double PRUNE_TOLERANCE = 1e-9;  // relative: a tour must beat the best by more than this
 
 struct DisjointSets {
@@ -36,26 +37,36 @@ BranchAndBound::BranchAndBound(const GraphProblem& p, Tour upper_bound_tour)
       root_bound_(-std::numeric_limits<double>::infinity()) {
   if (!p.is_symmetric()) throw std::invalid_argument("branch-and-bound needs symmetric costs");
   detail::check_permutation(n_, best_);
-  detail::check_tree_cost({n_, cost_.data()}, "branch-and-bound");
+  std::vector<double> capped = detail::cap_costs({n_, cost_.data()});
+  if (!capped.empty()) {
+    real_cost_ = std::move(cost_);
+    cost_ = std::move(capped);
+  }
+  detail::check_tree_cost({n_, cost_.data()}, WHO);
+  cheapest_leg_ = detail::cheapest_leg({n_, cost_.data()});
   detail::rotate_to(best_, 0);
-  best_length_ = detail::tour_length({n_, cost_.data()}, best_);
+  best_length_ = length(best_);
   base_.assign(n_ * n_, 0);
   for (std::size_t i = 0; i < n_; ++i) base_[i * n_ + i] = -1;
+}
+
+double BranchAndBound::length(const Tour& t) const {
+  return detail::tour_length({n_, real_cost_.empty() ? cost_.data() : real_cost_.data()}, t);
 }
 
 double BranchAndBound::lower_bound() const {
   if (done_) return best_length_;
   if (!started_) return 0.0;  // the stack is still empty, which would read as "nothing left to search"
-  double lb = best_length_;
+  double lb = std::min(best_length_, detail::MAX_TREE_COST);  // above that, nothing was searched for
   for (const Node& node : stack_) lb = std::min(lb, node.bound);
   return std::max(root_bound_, std::min(lb, best_length_));
 }
 
 void BranchAndBound::offer(Tour t) {
   detail::rotate_to(t, 0);
-  const double length = detail::tour_length({n_, cost_.data()}, t);
-  if (length < best_length_) {
-    best_length_ = length;
+  const double offered = length(t);
+  if (offered < best_length_) {
+    best_length_ = offered;
     best_ = std::move(t);
   }
 }
@@ -158,7 +169,7 @@ void BranchAndBound::expand(Node node) {
   std::vector<signed char> fix = base_;
   if (!apply(node.fixes, fix)) return;
   detail::AscentResult r = detail::ascend(m, node.pi, &fix, best_length_, is_root ? ROOT_ITERATIONS : NODE_ITERATIONS,
-                                          is_root ? 2.0 : 1.0);
+                                          is_root ? 2.0 : 1.0, cheapest_leg_);
   if (!std::isfinite(r.bound)) return;  // the fixings allow no tour
   const double lb = std::max(node.bound, r.bound);
   if (is_root) root_bound_ = r.bound;
@@ -274,7 +285,10 @@ void BranchAndBound::run(std::size_t max_nodes) {
     expand(std::move(node));
     --budget;
   }
-  if (stack_.empty()) done_ = true;
+  if (!stack_.empty()) return;
+  // No tour is shorter with capped costs. That proves this one only if it has no capped leg.
+  if (best_length_ > detail::MAX_TREE_COST) detail::refuse_tree_cost(WHO);
+  done_ = true;
 }
 
 }  // namespace exact

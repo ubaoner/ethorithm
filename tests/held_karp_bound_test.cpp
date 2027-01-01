@@ -154,6 +154,27 @@ TEST(HeldKarpBound, AnyUpperBoundGivesAValidBound) {
   }
 }
 
+TEST(HeldKarpBound, NoBoundAboveATourThatCostsNothing) {
+  // Rounding gave some of these maps a bound just above 0.
+  Rng rng(1);
+  int free_tours = 0;
+  for (int round = 0; round < 6000; ++round) {
+    const double unit = round % 2 ? 1.0 : 1e150;
+    const std::size_t n = 5 + rng.uniform_index(3);
+    std::vector<double> cost(n * n, 0.0);
+    for (std::size_t i = 0; i < n; ++i) {
+      for (std::size_t j = i + 1; j < n; ++j) {
+        cost[i * n + j] = cost[j * n + i] = rng.uniform() < 0.5 ? 0.0 : unit * rng.uniform();
+      }
+    }
+    const GraphProblem p("some legs are free", tsp::circle(n).points(), cost);
+    if (exact::solve_tsp(p).length > 0.0) continue;
+    ++free_tours;
+    ASSERT_LE(bounds::held_karp_bound(p, 300).lower_bound, 0.0) << round;
+  }
+  EXPECT_GT(free_tours, 1000);
+}
+
 TEST(HeldKarpBound, RefusesCostsWhoseSumOverflows) {
   const GraphProblem p("huge", {{0, 0}, {1, 0}, {1, 1}, {0, 1}}, std::vector<double>(16, 1e308));
   EXPECT_THROW(bounds::held_karp_bound(p), std::invalid_argument);

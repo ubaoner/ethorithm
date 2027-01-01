@@ -180,11 +180,41 @@ TEST(BranchAndBound, ProvesTheRealOptimumDespiteForbiddenLegs) {
     const GraphProblem p("forbidden legs", base.points(), cost);
     const double opt = exact::solve_tsp(p).length;
     exact::BranchAndBound bnb(p, identity(n));
+    if (opt > 1e300) {  // two forbidden legs at one of four stops: no tour avoids both
+      EXPECT_THROW(bnb.run(100000), std::invalid_argument);
+      continue;
+    }
     bnb.run(100000);
     ASSERT_TRUE(bnb.done());
     ASSERT_LE(bnb.best_length(), opt * (1 + 1e-8));
     ASSERT_GE(bnb.best_length(), opt * (1 - 1e-8));
   }
+}
+
+TEST(BranchAndBound, FindsTheTourThatAvoidsAnEnormousLeg) {
+  // The only leg that costs anything is between stops 2 and 3. Sums with it overflowed, and a tour over it was "proven".
+  std::vector<double> cost(25, 0.0);
+  cost[2 * 5 + 3] = cost[3 * 5 + 2] = 1e308;
+  const GraphProblem p("one wall", tsp::circle(5).points(), cost);
+  exact::BranchAndBound bnb(p, identity(5));
+  EXPECT_EQ(bnb.best_length(), 1e308);
+  bnb.run(1000);
+  ASSERT_TRUE(bnb.done());
+  EXPECT_EQ(bnb.best_length(), 0.0);
+  EXPECT_EQ(bnb.lower_bound(), 0.0);
+}
+
+TEST(BranchAndBound, NeverProvesATourLongerThanItCanSearchFor) {
+  // Stop 3 is only reached over enormous legs, but a 1-tree can leave one of them out.
+  std::vector<double> cost(16, 1.0);
+  for (std::size_t i = 0; i < 4; ++i) cost[i * 5] = 0.0;
+  for (std::size_t i : {1, 2}) cost[i * 4 + 3] = cost[3 * 4 + i] = 1e308;
+  const GraphProblem p("far away", tsp::circle(4).points(), cost);
+  exact::BranchAndBound bnb(p, identity(4));
+  EXPECT_THROW(bnb.run(1000), std::invalid_argument);
+  EXPECT_FALSE(bnb.done());
+  EXPECT_LE(bnb.lower_bound(), 1e308);
+  EXPECT_THROW(bnb.run(1000), std::invalid_argument);
 }
 
 TEST(BranchAndBound, RefusesCostsWhoseSumOverflows) {

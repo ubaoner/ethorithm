@@ -18,9 +18,10 @@ namespace exact {
 class BranchAndBound {
  public:
   // upper_bound_tour: any tour (a permutation of [0, n)), ideally a good one. Throws std::invalid_argument
-  // for asymmetric costs, a bad tour, or costs so large that every tour is longer than 1e300. Copies the costs.
+  // for asymmetric costs, a bad tour, or costs so large that even the cheapest 1-tree is above 1e300. Copies the costs.
   BranchAndBound(const GraphProblem& p, Tour upper_bound_tour);
 
+  // Throws std::invalid_argument when the search ends and every tour is longer than 1e300; done() stays false.
   void run(std::size_t max_nodes);
   bool done() const { return done_; }       // search finished: best_tour() is proven optimal
   const Tour& best_tour() const { return best_; }  // starts at 0
@@ -46,9 +47,12 @@ class BranchAndBound {
   void expand(Node node);
   bool apply(const std::vector<Fix>& fixes, std::vector<signed char>& fix) const;  // false: infeasible
   void offer(Tour t);
+  double length(const Tour& t) const;
 
   std::size_t n_;
-  std::vector<double> cost_;
+  std::vector<double> cost_;       // no leg above 1e300, so that sums cannot overflow
+  std::vector<double> real_cost_;  // as given; empty if they are the same
+  double cheapest_leg_;
   std::vector<signed char> base_;  // permanent exclusions found at the root (and the diagonal)
   std::vector<Node> stack_;
   Tour best_;
