@@ -17,6 +17,7 @@
 - `ContinuousProblem` refuses a `known_minimizer` that is not finite.
 - Python: Ctrl-C stops `solve_exact` also during its first node, which can take minutes on maps with thousands of stops.
 - `RoadNetwork::tour_problem` refuses more than 1,000,000,000 stops times nodes, before it allocates anything. It keeps that many numbers for `route`.
+- `held_karp_bound` and `BranchAndBound` are right about legs above 1e300 as long as some tour avoids them, and never put a tour that costs nothing above 0. If every tour is longer than 1e300, `BranchAndBound::run` may be the one to throw.
 
 ## 0.10.0
 
