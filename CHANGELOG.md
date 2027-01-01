@@ -22,6 +22,7 @@
 - Add `make_terrain`, a made-up landscape (`Terrain`) with ridges on gentle hills. The same seed gives the same heights on every platform. `terrain_height` gives the height at any place.
 - Add `heuristics::lane_sweep` and `heuristics::random_search`, two simple searches to compare an optimizer with, for any `ContinuousProblem` with 2 dimensions. Their result, `SearchTrace`, holds every measurement in order and the best so far after each.
 - The Python package has them too, under the same names. Stepping or searching a problem made by `signal_search_problem` calls no Python code, so other threads can run.
+- Add the example `examples/find_the_phone.cpp`.
 
 ## 0.10.0
 

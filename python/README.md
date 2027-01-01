@@ -170,6 +170,36 @@ hive: 388 m  k-means: 393 m
 
 `homes` is an array of shape `(n, 2)` in kilometres, and trips are straight lines. `best_position` is the layout of the stations: `x0, y0, x1, y1, ...`. `placement_trips(homes, layout)` has the fields `nearest` and `km`, one number per home, `average` and `longest`. Neither layout is proven to be the best. The [guide](https://github.com/ubaoner/ethorithm/blob/main/docs/guide.md#place-stations) says more.
 
+## Search for a transmitter
+
+Somewhere in the mountains a phone sends a signal. `signal_search_problem` asks where it is strongest, for `pso`, `ga` or `abc`. `make_terrain` makes up the mountains, and `lane_sweep` is a simple search to compare with, here with about as many measurements:
+
+```python
+import math
+import ethorithm
+
+phone = (3.1, 2.7)  # km
+terrain = ethorithm.make_terrain(seed=1)  # 4 x 4 km with 3 ridges
+problem = ethorithm.signal_search_problem(terrain, *phone)
+swarm = ethorithm.make("pso")
+swarm.initialize(problem, seed=1)
+swarm.step(100)  # 30 particles: 3030 measurements
+
+sweep = ethorithm.lane_sweep(problem, lanes=55, per_lane=55)  # 3025 measurements
+nearest = sweep.points[sweep.best_index[-1]]
+print(f"swarm: {1000 * math.dist(swarm.best_position, phone):.0f} m from the phone")
+print(f"sweep: {1000 * math.dist(nearest, phone):.0f} m from the phone")
+```
+
+It prints:
+
+```text
+swarm: 1 m from the phone
+sweep: 29 m from the phone
+```
+
+The signal loss, in dB, grows with the distance and with the ground that stands between the two places. It is a simplified model, not one for planning radio links. `signal_field(terrain, *phone, n)` gives it as an `(n, n)` array, to draw beside `terrain.heights_m`; both have the row first, `[y, x]`. `random_search(problem, count, seed)` is another simple search. Both searches work on any `ContinuousProblem` with 2 dimensions, and return a `SearchTrace` with the arrays `points`, `values`, `best_values` and `best_index`. The [guide](https://github.com/ubaoner/ethorithm/blob/main/docs/guide.md#search-for-a-transmitter) says more.
+
 ## Algorithms
 
 `algorithms()` lists them, and `make(id).schema()` lists the parameters of one, with range and default.
@@ -206,9 +236,9 @@ A channel with data for each agent has shape `(agents, k)`, also when `k` is 1. 
 
 - The same seed gives the same result on the same build.
 - Wrong arguments raise `ValueError` or `TypeError`. Calling `step`, or reading the population or the best result, before `initialize` raises `RuntimeError`.
-- Stepping a graph, van or placement problem, `solve_exact`, `solve_knapsack` and `kmeans_placement` let other Python threads run. Stepping with your own Python function or score does not. An optimizer takes one call at a time; a second one raises `RuntimeError`.
+- Stepping a graph, van, placement or signal search problem, `solve_exact`, `solve_knapsack`, `kmeans_placement`, `signal_field`, and `lane_sweep` and `random_search` on a placement or signal search problem let other Python threads run. Stepping or searching with your own Python function or score does not. An optimizer takes one call at a time; a second one raises `RuntimeError`.
 - A daemon thread that is busy in the library normally neither delays nor disturbs the end of the program. In rare cases, such as a finalizer that runs at that moment in Python before 3.14, it can still crash. To be safe, stop your threads and join them first.
-- Ctrl-C stops a long `step(n)`, `solve_exact` and `kmeans_placement`. The run of a graph, van or placement problem can go on afterwards as if nothing had happened; with your own function or score, an iteration may be left unfinished, as after an exception in it.
+- Ctrl-C stops a long `step(n)`, `solve_exact`, `kmeans_placement`, `lane_sweep` and `random_search`. The run of a graph, van, placement or signal search problem can go on afterwards as if nothing had happened; with your own function or score, an iteration may be left unfinished, as after an exception in it.
 
 ## License
 

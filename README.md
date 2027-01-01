@@ -101,6 +101,10 @@ The value is negated because lower is better. This run finds the best load. Anot
 
 Where should three playgrounds go so that the average trip from a home to the nearest one is shortest? `placement_problem` is that question, for `abc`, `pso` or `ga`. `make_town` makes up a town to try it on, and `kmeans_placement` gives a simple rule to compare with. [The guide](docs/guide.md#place-stations) shows how, and [examples/place_playgrounds.cpp](examples/place_playgrounds.cpp) is a complete program.
 
+## Search for a transmitter
+
+Somewhere in the mountains a phone sends a signal. Where is it? `signal_search_problem` is that question, for `pso`, `ga` or `abc`: the signal gets weaker with the distance, and ridges in between block part of it, so some places look better than all around them and are still far from the phone. `make_terrain` makes up the mountains, and `lane_sweep` and `random_search` are simple searches to compare with. [The guide](docs/guide.md#search-for-a-transmitter) shows how, and [examples/find_the_phone.cpp](examples/find_the_phone.cpp) is a complete program.
+
 ## Install
 
 With `FetchContent`:
@@ -212,9 +216,9 @@ sudo apt install -y clang lld
 
 ## More
 
-- [examples/](examples/): small programs to copy from: [a tour](examples/solve_tour.cpp), [your own function](examples/custom_function.cpp), [a street network](examples/street_network.cpp), [packing a van](examples/pack_van.cpp), [placing playgrounds](examples/place_playgrounds.cpp) and [the picture above](examples/draw_tour.cpp).
+- [examples/](examples/): small programs to copy from: [a tour](examples/solve_tour.cpp), [your own function](examples/custom_function.cpp), [a street network](examples/street_network.cpp), [packing a van](examples/pack_van.cpp), [placing playgrounds](examples/place_playgrounds.cpp), [finding a phone](examples/find_the_phone.cpp) and [the picture above](examples/draw_tour.cpp).
 - [python/README.md](python/README.md): the Python package.
-- [docs/guide.md](docs/guide.md): observers, explain recording, yes/no problems, placing stations, road networks, exact solvers, bounds and WebAssembly.
+- [docs/guide.md](docs/guide.md): observers, explain recording, yes/no problems, placing stations, searching for a transmitter, road networks, exact solvers, bounds and WebAssembly.
 - [docs/benchmarks.md](docs/benchmarks.md): tour quality and time, how often `ga_binary` packs the best load, and how to measure them.
 - [CONTRIBUTING.md](CONTRIBUTING.md): how to contribute.
 

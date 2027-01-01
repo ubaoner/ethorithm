@@ -7,6 +7,7 @@ The [README](../README.md) shows what the library is for and how to install it. 
 - [Explain recording](#explain-recording)
 - [Yes/no problems](#yesno-problems)
 - [Place stations](#place-stations)
+- [Search for a transmitter](#search-for-a-transmitter)
 - [Road networks](#road-networks)
 - [Stop pools](#stop-pools)
 - [TSPLIB maps](#tsplib-maps)
@@ -311,6 +312,69 @@ k-means minimises the squares of the distances, not the distances, so its layout
 In Python, the functions have the same names: `ethorithm.placement_problem(homes, 3)`, with `homes` as an array of shape `(n, 2)`, and `placement_trips`, `make_town` and `kmeans_placement`. The [Python README](../python/README.md#place-stations) has an example.
 
 The search stays in the box around all homes, because no place outside it is better. If all homes agree in one direction, such as on one straight street, the box gets half a kilometre either way. There are 1 to `MAX_HOMES` (100,000) homes with coordinates up to `MAX_HOME_COORDINATE` (1,000,000 km) either way, and 1 to `MAX_STATIONS` (100) stations, also in a layout for `placement_trips`, whose coordinates go up to `MAX_STATION_COORDINATE` (2,000,000 km) either way. Anything else throws `std::invalid_argument`.
+
+## Search for a transmitter
+
+Somewhere in the mountains a phone sends a signal, and a receiver can measure it at any place. Where is the phone? `signal_search_problem(terrain, phone_x, phone_y)` is that question as a `ContinuousProblem`, for the optimizers that search for numbers: `pso`, `ga` and `abc`. Its two numbers are a place on the map, `x` and `y` in kilometres, and its value is the signal loss there in dB.
+
+```cpp
+#include <ethorithm/ethorithm.hpp>
+#include <cmath>
+#include <iostream>
+
+int main() {
+  const auto terrain = ethorithm::make_terrain(1);  // 4 x 4 km with 3 ridges
+  const auto problem = ethorithm::signal_search_problem(terrain, 3.1, 2.7);
+  const auto metres_away = [](double x, double y) { return std::round(1000 * std::hypot(x - 3.1, y - 2.7)); };
+
+  ethorithm::Pso swarm;
+  swarm.initialize(problem, {}, 1);
+  for (int step = 0; step < 100; ++step) swarm.step();
+  const auto place = swarm.best().position;
+  std::cout << "swarm: " << metres_away(place[0], place[1]) << " m away, " << swarm.evaluations() << " measurements\n";
+
+  const auto sweep = ethorithm::heuristics::lane_sweep(problem, 55, 55);
+  const auto best = sweep.points[sweep.best_index.back()];
+  std::cout << "sweep: " << metres_away(best.x, best.y) << " m away, " << sweep.points.size() << " measurements\n";
+}
+```
+
+It prints:
+
+```text
+swarm: 1 m away, 3030 measurements
+sweep: 29 m away, 3025 measurements
+```
+
+### The signal
+
+`signal_loss_db(terrain, phone_x, phone_y, x, y)` is the loss between two places. Lower is better. It is 0 at the phone and up to a metre from it, and never below 0. It is the sum of two parts:
+
+- **Distance:** `20 * log10(d)`, where `d` is the straight distance on the map in metres, at least 1. Ten times as far away costs 20 dB.
+- **Obstruction:** a straight line joins the two antennas, each 2 m above its ground (`ANTENNA_HEIGHT_M`). At 64 evenly spaced places between them (`SIGHT_LINE_SAMPLES`), every metre of ground above the line costs 0.02 dB (`OBSTRUCTION_DB_PER_METRE`), up to 40 dB in all (`MAX_OBSTRUCTION_DB`).
+
+Ridges can therefore make a place better than all around it, although the phone is somewhere else. This is a simplified model to search in, not one for planning radio links: it knows no frequency, no reflections and no bending of waves around a ridge. Exchanging the two places gives the same loss.
+
+`signal_field(terrain, phone_x, phone_y, n)` gives the loss on an even grid of `n * n` places over the whole map, edges included, row by row with `y` in the outer loop. `n` is 2 to `MAX_SIGNAL_FIELD` (1024).
+
+### The terrain
+
+`make_terrain(seed, size_km, ridges, cells)` makes up a square landscape: gentle hills up to 30 m high, and on them long ridges of 200 to 450 m. The defaults are 4 km, 3 ridges and 128 cells. With 0 ridges, only the hills are left. Below 4 km, all heights shrink with the size. `cells` only sets how finely the landscape is measured. The same arguments give the same heights on every platform, but the loss, which needs a logarithm, can differ in the last digits.
+
+A `Terrain` is a plain struct, so you can also fill in your own: `size_km`, `cells`, and `(cells + 1) * (cells + 1)` heights in metres, row by row with `y` in the outer loop. `terrain_height(terrain, x, y)` interpolates between the four heights around a place.
+
+`size_km` is 0.1 to 1,000,000, `ridges` at most 12 (`MAX_RIDGES`) and `cells` 16 to 512. Your own heights go up to 100,000 m (`MAX_TERRAIN_HEIGHT`) up or down. The phone and every place asked about must be on the map, because nothing is known about the ground outside. Anything else throws `std::invalid_argument`, also from the problem's `evaluate`; the optimizers stay on the map by themselves.
+
+### Simple searches to compare with
+
+Two searches that do not learn from what they measure work on any `ContinuousProblem` with 2 dimensions:
+
+- `heuristics::lane_sweep(problem, lanes, per_lane)` cuts the box into `lanes * per_lane` equal rectangles and measures the middle of each, lane by lane, back and forth, as a single aircraft searches an area.
+- `heuristics::random_search(problem, count, seed)` measures `count` random places.
+
+Both return a `SearchTrace` with one entry per measurement in each list: `points`, `values`, `best_values` (the lowest value so far) and `best_index` (which measurement gave it). A NaN value never becomes the best. Both take at most `heuristics::MAX_MEASUREMENTS` (1,000,000) measurements.
+
+In Python, all of this has the same names directly in `ethorithm`, and `heights_m` and the field are arrays with the row first: `[y, x]`. The [Python README](../python/README.md#search-for-a-transmitter) has an example.
 
 ## Road networks
 
