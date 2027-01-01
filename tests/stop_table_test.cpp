@@ -244,3 +244,19 @@ TEST(StopTable, RefusesTooManyStops) {
   EXPECT_THROW(net.tour_problem("x", all), std::invalid_argument);
   EXPECT_LT(ethorithm::testing::largest_allocation, 10'000'000u);
 }
+
+// tour_problem keeps a predecessor of every node for every stop.
+TEST(RoadNetwork, TourProblemRefusesTooManyStopsTimesNodes) {
+  const std::size_t n = GraphProblem::MAX_COMPUTED_SIZE;
+  std::vector<std::size_t> stops(n);
+  std::iota(stops.begin(), stops.end(), std::size_t{0});
+  const RoadNetwork net(std::vector<Point2>(1'000'000'000 / n + 1, Point2{0, 0}), {});
+  ethorithm::testing::largest_allocation = 0;
+  try {
+    net.tour_problem("x", stops);
+    ADD_FAILURE() << "expected std::invalid_argument";
+  } catch (const std::invalid_argument& e) {
+    EXPECT_STREQ(e.what(), "stops * nodes: must be at most 1000000000");
+  }
+  EXPECT_LT(ethorithm::testing::largest_allocation, 10'000'000u);
+}

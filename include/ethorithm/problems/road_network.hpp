@@ -36,8 +36,9 @@ class RoadNetwork {
   std::size_t edge_index(std::size_t a, std::size_t b) const;
 
   // Shortest-path GraphProblem between stops (node indices). Throws std::invalid_argument
-  // for < 3 or > GraphProblem::MAX_COMPUTED_SIZE stops, duplicate stops, an out-of-range stop, or an
-  // unreachable pair; the message names the stop index ("stop 4 (node 1234) is unreachable from stop 0").
+  // for < 3 or > GraphProblem::MAX_COMPUTED_SIZE stops, more than 1,000,000,000 stops times nodes, duplicate stops, an
+  // out-of-range stop, or an unreachable pair; the message names the stop index ("stop 4 (node 1234) is unreachable
+  // from stop 0").
   // Remembers the stops for route().
   GraphProblem tour_problem(std::string name, const std::vector<std::size_t>& stops) const;
 
