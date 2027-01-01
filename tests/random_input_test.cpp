@@ -26,6 +26,7 @@
 #include "ethorithm/problems/knapsack.hpp"
 #include "ethorithm/problems/placement.hpp"
 #include "ethorithm/problems/road_network.hpp"
+#include "ethorithm/problems/signal_search.hpp"
 #include "ethorithm/problems/tsp.hpp"
 #include "ethorithm/registry.hpp"
 
@@ -633,6 +634,58 @@ TEST(RandomInput, Towns) {
       ASSERT_TRUE(std::isfinite(trips.average));
       ASSERT_LE(trips.average, trips.longest * (1.0 + 1e-12));
       ASSERT_EQ(problem.evaluate(layout), trips.average);
+      ++tally.accepted;
+    } catch (const std::invalid_argument&) {
+      ++tally.refused;
+    }
+  }
+  tally.expect_both();
+}
+
+TEST(RandomInput, Terrains) {
+  Rng rng(14);
+  Tally tally;
+  for (int round = 0; round < 1000; ++round) {
+    SCOPED_TRACE(round);
+    try {
+      const double size = chance(rng, 0.05) ? odd_number(rng) : pick<double>(rng, {0.1, 0.7, 4.0, 33.3, 1e6});
+      const std::size_t ridges = chance(rng, 0.02) ? pick<std::size_t>(rng, {13, SIZE_MAX}) : rng.uniform_index(13);
+      const std::size_t cells = chance(rng, 0.03) ? pick<std::size_t>(rng, {0, 1, 15, 513, SIZE_MAX})
+                                                  : 16 + rng.uniform_index(20);
+      Terrain terrain = make_terrain(rng.next_u64(), size, ridges, cells);
+      ASSERT_EQ(terrain.heights_m.size(), (cells + 1) * (cells + 1));
+      for (const double h : terrain.heights_m) ASSERT_TRUE(h >= 0.0 && h <= 480.0);
+      // Heights nobody would make up, and damage.
+      if (chance(rng, 0.3)) {
+        for (double& h : terrain.heights_m) h = rng.uniform(-MAX_TERRAIN_HEIGHT, MAX_TERRAIN_HEIGHT);
+      }
+      if (chance(rng, 0.05)) terrain.heights_m[rng.uniform_index(terrain.heights_m.size())] = odd_number(rng);
+      if (chance(rng, 0.02)) terrain.heights_m.pop_back();
+      if (chance(rng, 0.02)) terrain.cells = pick<std::size_t>(rng, {0, cells + 1, SIZE_MAX});
+      if (chance(rng, 0.02)) terrain.size_km = odd_number(rng);
+      const auto place = [&] {
+        if (chance(rng, 0.02)) return odd_number(rng);
+        return chance(rng, 0.2) ? pick<double>(rng, {0.0, size}) : rng.uniform(0.0, size);
+      };
+      const double px = place(), py = place(), x = place(), y = place();
+      const double loss = signal_loss_db(terrain, px, py, x, y);
+      ASSERT_TRUE(loss >= 0.0 && loss <= 20.0 * std::log10(1.5e9) + MAX_OBSTRUCTION_DB);
+      ASSERT_EQ(signal_loss_db(terrain, x, y, px, py), loss);
+      ASSERT_TRUE(std::isfinite(terrain_height(terrain, x, y)));
+      const std::size_t n = chance(rng, 0.03) ? pick<std::size_t>(rng, {0, 1, MAX_SIGNAL_FIELD + 1, SIZE_MAX})
+                                              : 2 + rng.uniform_index(9);
+      const std::vector<double> field = signal_field(terrain, px, py, n);
+      ASSERT_EQ(field.size(), n * n);
+      for (const double value : field) ASSERT_TRUE(std::isfinite(value) && value >= 0.0);
+      const ContinuousProblem problem = signal_search_problem(terrain, px, py);
+      ASSERT_EQ(problem.evaluate({x, y}), loss);
+      ASSERT_EQ(problem.evaluate({px, py}), 0.0);
+      for (const char* id : {"pso", "ga", "abc"}) {  // none asks about a place outside the map, which would throw
+        const auto optimizer = make_continuous(id);
+        optimizer->initialize(problem, {}, rng.next_u64());
+        for (int step = 0; step < 3; ++step) optimizer->step();
+        ASSERT_TRUE(std::isfinite(optimizer->best().fitness));
+      }
       ++tally.accepted;
     } catch (const std::invalid_argument&) {
       ++tally.refused;

@@ -27,6 +27,7 @@ add_library(ethorithm
   src/problems/binary_problem.cpp
   src/problems/knapsack.cpp
   src/problems/placement.cpp
+  src/problems/signal_search.cpp
   src/problems/tsp.cpp
   src/problems/tsplib.cpp
   src/problems/road_network.cpp

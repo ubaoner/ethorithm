@@ -15,6 +15,7 @@
 #include "ethorithm/problems/binary_problem.hpp"
 #include "ethorithm/problems/knapsack.hpp"
 #include "ethorithm/problems/placement.hpp"
+#include "ethorithm/problems/signal_search.hpp"
 #include "ethorithm/problems/tsp.hpp"
 #include "ethorithm/problems/tsplib.hpp"
 #include "ethorithm/problems/road_network.hpp"

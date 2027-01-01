@@ -32,6 +32,7 @@ BREEDING = "src/detail/bit_breeding.cpp"
 ABC = "src/algorithms/abc.cpp"
 GA_BINARY = "src/algorithms/ga_binary.cpp"
 PLACEMENT_HEURISTICS = "src/heuristics/placement_heuristics.cpp"
+SIGNAL = "src/problems/signal_search.cpp"
 KNAPSACK = "src/problems/knapsack.cpp"
 KNAPSACK_EXACT = "src/exact/knapsack_exact.cpp"
 
@@ -113,6 +114,14 @@ ALTERATIONS = (
      "record_partner(bee, partner, other, d);", "record_partner(bee, partner, from, d);"),
     ("k-means keeps the worst start", PLACEMENT_HEURISTICS,
      "run.squares < squares_", "run.squares > squares_"),
+    ("the ground never blocks the signal", SIGNAL,
+     "above += std::max(0.0, ground(terrain, x, y) -", "above += 0.0 * std::max(0.0, ground(terrain, x, y) -"),
+    ("obstruction has no upper limit", SIGNAL,
+     "std::min(OBSTRUCTION_DB_PER_METRE * above, MAX_OBSTRUCTION_DB)", "OBSTRUCTION_DB_PER_METRE * above"),
+    ("the loss depends on the direction", SIGNAL,
+     "if (std::tie(b.x, b.y) < std::tie(a.x, a.y)) std::swap(a, b);", ""),
+    ("a ridge is rounded twice", SIGNAL,
+     "std::fma(ridge.metres, slope * slope, hill)", "ridge.metres * (slope * slope) + hill"),
     ("tour length leaves out the closing leg", TOUR,
      "for (std::size_t k = 0; k < n; ++k) total +=", "for (std::size_t k = 0; k + 1 < n; ++k) total +="),
     ("2-opt reverses one stop too few", TOUR,
