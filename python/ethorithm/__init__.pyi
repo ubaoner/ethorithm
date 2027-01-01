@@ -14,18 +14,27 @@ __all__ = [
     "GraphProblem",
     "Optimizer",
     "PlacementTrips",
+    "SearchTrace",
+    "Terrain",
     "__version__",
     "algorithms",
     "kmeans_placement",
     "knapsack_problem",
+    "lane_sweep",
     "load_tsplib",
     "make",
+    "make_terrain",
     "make_town",
     "placement_problem",
     "placement_trips",
+    "random_search",
     "random_tour",
+    "signal_field",
+    "signal_loss_db",
+    "signal_search_problem",
     "solve_exact",
     "solve_knapsack",
+    "terrain_height",
 ]
 
 __version__: str
@@ -92,6 +101,36 @@ class PlacementTrips:
     average: float
     """The value of the layout in placement_problem()."""
     longest: float
+    def __eq__(self, other: object) -> bool: ...
+    __hash__: ClassVar[None]  # type: ignore[assignment]
+
+@dataclass(frozen=True, eq=False)
+class Terrain:
+    """A square map. You can also fill one in yourself. Two of them are equal if all their numbers are. They have no
+    hash."""
+
+    size_km: float
+    """0.1 to 1e6."""
+    cells: int
+    """Squares either way, 16 to 512."""
+    heights_m: NDArray[np.float64]
+    """Shape (cells + 1, cells + 1): [j, i] is the height in metres at x = i * size_km / cells and
+    y = j * size_km / cells. At most 1e5 up or down."""
+    def __eq__(self, other: object) -> bool: ...
+    __hash__: ClassVar[None]  # type: ignore[assignment]
+
+@dataclass(frozen=True, eq=False)
+class SearchTrace:
+    """Every measurement of a search, in order. Two of them are equal if all their numbers are. They have no hash."""
+
+    points: NDArray[np.float64]
+    """Shape (count, 2)."""
+    values: NDArray[np.float64]
+    """Shape (count,): as the problem gave them, NaN too."""
+    best_values: NDArray[np.float64]
+    """Shape (count,): the lowest value so far, never NaN; infinity until there is a lower one."""
+    best_index: NDArray[np.int64]
+    """Shape (count,): which measurement gave it, the first if several did; 0 while it is infinity."""
     def __eq__(self, other: object) -> bool: ...
     __hash__: ClassVar[None]  # type: ignore[assignment]
 
@@ -184,9 +223,9 @@ class Optimizer:
         """Run n iterations.
 
         Python's interpreter lock is released for runs that call no Python code, as with graph problems,
-        knapsack_problem() and placement_problem(), but not for a Python objective or score. Ctrl-C works between
-        iterations. If the objective or score raises, or Ctrl-C arrives inside it, the iteration is left unfinished: the
-        optimizer still works, but the run no longer matches one with the same seed.
+        knapsack_problem(), placement_problem() and signal_search_problem(), but not for a Python objective or score.
+        Ctrl-C works between iterations. If the objective or score raises, or Ctrl-C arrives inside it, the iteration is
+        left unfinished: the optimizer still works, but the run no longer matches one with the same seed.
         """
     def breed_from(
         self,
@@ -330,4 +369,74 @@ def kmeans_placement(
     The best of `starts` runs by the sum of squared distances, stations ordered by x, then y. It minimises squared
     distances, not the average trip: a good simple rule, not the best layout. stations: at most one per home.
     starts: 1 to 10000. Ctrl-C works between starts.
+    """
+
+def make_terrain(
+    seed: SupportsIndex,
+    size_km: SupportsFloat | SupportsIndex = 4.0,
+    ridges: SupportsFloat | SupportsIndex = 3,
+    cells: SupportsFloat | SupportsIndex = 128,
+) -> Terrain:
+    """A made-up landscape: gentle hills up to 30 m high, and on them long ridges of 200 to 450 m.
+
+    size_km: 0.1 to 1e6; below 4, all heights shrink with the size. ridges: 0 to 12; 0 gives the hills alone. cells: 16
+    to 512, how finely the landscape is measured. The same arguments give the same heights on every platform.
+    """
+
+def terrain_height(
+    terrain: Terrain, x_km: SupportsFloat | SupportsIndex, y_km: SupportsFloat | SupportsIndex
+) -> float:
+    """The height in metres at a place on the map, interpolated between the four corners around it."""
+
+def signal_loss_db(
+    terrain: Terrain,
+    phone_x: SupportsFloat | SupportsIndex,
+    phone_y: SupportsFloat | SupportsIndex,
+    x: SupportsFloat | SupportsIndex,
+    y: SupportsFloat | SupportsIndex,
+) -> float:
+    """How much weaker a phone's signal is at (x, y) than one metre from the phone, in dB. Lower is better.
+
+    20 * log10 of the distance in metres, plus 0.02 dB for each metre of ground above the straight line between the two
+    antennas, 2 m above their ground, at each of 64 places along it, up to 40 dB. A simplified model to search in, not
+    one for planning radio links. Places are in km and must be on the map.
+
+    Every call copies the terrain. For many places, signal_field() or a search on signal_search_problem() is faster.
+    """
+
+def signal_search_problem(
+    terrain: Terrain, phone_x: SupportsFloat | SupportsIndex, phone_y: SupportsFloat | SupportsIndex
+) -> ContinuousProblem:
+    """Find the phone: where on the map is signal_loss_db() lowest? It is 0 at the phone and up to a metre from it.
+
+    The two numbers are x and y in km, each from 0 to size_km. The problem keeps its own copy of the terrain.
+    """
+
+def signal_field(
+    terrain: Terrain,
+    phone_x: SupportsFloat | SupportsIndex,
+    phone_y: SupportsFloat | SupportsIndex,
+    n: SupportsFloat | SupportsIndex,
+) -> NDArray[np.float64]:
+    """The signal loss on an even grid over the whole map, to draw it: shape (n, n), n from 2 to 1024.
+
+    [j, i] is the loss at x = i * size_km / (n - 1) and y = j * size_km / (n - 1).
+    """
+
+def lane_sweep(
+    problem: ContinuousProblem, lanes: SupportsFloat | SupportsIndex, per_lane: SupportsFloat | SupportsIndex
+) -> SearchTrace:
+    """Measure the middles of lanes * per_lane equal rectangles lane by lane, back and forth, as a single aircraft does.
+
+    For a problem with 2 dimensions. Lanes run along the first one. At most 1000000 measurements. Ctrl-C works between
+    measurements.
+    """
+
+def random_search(
+    problem: ContinuousProblem, count: SupportsFloat | SupportsIndex, seed: SupportsIndex
+) -> SearchTrace:
+    """Measure count places drawn at random, 1 to 1000000, for a problem with 2 dimensions.
+
+    The same seed gives the same places, and a longer search starts with the places of a shorter one. Ctrl-C works
+    between measurements.
     """

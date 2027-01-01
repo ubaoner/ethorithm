@@ -192,7 +192,7 @@ def test_readme_example_prints_what_it_says():
             exec(code, {})
         printed = out.getvalue()
         if not README_PLATFORM:
-            printed, expected = (re.sub(r"(ants|hive): [0-9.]+", r"\1: ?", text) for text in (printed, expected))
+            printed, expected = (re.sub(r"(ants|hive|swarm): [0-9.]+", r"\1: ?", text) for text in (printed, expected))
         assert printed == expected
 
 
@@ -1081,6 +1081,251 @@ def test_a_town_outlives_its_problem_object():
     assert optimizer.iteration == 10
 
 
+# ---- Signal search ----
+
+
+def flat_terrain(cells=16):
+    return ethorithm.Terrain(4.0, cells, np.full((cells + 1, cells + 1), 100.0))
+
+
+def test_make_terrain():
+    terrain = ethorithm.make_terrain(1)
+    assert isinstance(terrain, ethorithm.Terrain)
+    assert [field.name for field in dataclasses.fields(terrain)] == ["size_km", "cells", "heights_m"]
+    assert (terrain.size_km, terrain.cells) == (4.0, 128)
+    assert (type(terrain.size_km), type(terrain.cells)) == (float, int)
+    assert (terrain.heights_m.shape, terrain.heights_m.dtype) == ((129, 129), np.float64)
+    # The heights the C++ tests pin, [row, column]: the same terrain on every platform.
+    for seed, row, column, metres in (
+        (1, 0, 128, 20.915352496798846),
+        (1, 48, 40, 207.34837382287634),
+        (1, 128, 128, 12.13322707132318),
+        (2, 20, 96, 19.586731644889554),
+    ):
+        assert ethorithm.make_terrain(seed).heights_m[row, column] == metres
+    assert terrain == ethorithm.make_terrain(1, size_km=4, ridges=3.0, cells=128)
+    assert terrain != ethorithm.make_terrain(2)
+    assert terrain != 3
+    assert ethorithm.make_terrain(1, ridges=0).heights_m.max() <= 30 < 200 < terrain.heights_m.max()
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        terrain.cells = 3
+
+
+def test_terrain_height():
+    terrain = flat_terrain()
+    terrain.heights_m[2, 1:3] = 10, 20  # y = 0.5 km, x = 0.25 and 0.5 km
+    assert ethorithm.terrain_height(terrain, 0.25, 0.5) == pytest.approx(10)
+    assert ethorithm.terrain_height(terrain, 0.375, 0.5) == pytest.approx(15)
+    assert ethorithm.terrain_height(terrain, 4, 4) == 100
+
+
+def test_signal_loss():
+    flat = flat_terrain()
+    assert ethorithm.signal_loss_db(flat, 1, 1, 1, 1) == 0
+    assert ethorithm.signal_loss_db(flat, 1, 1, 1.6, 1.8) == pytest.approx(60)
+    wall = flat_terrain()
+    wall.heights_m[:, 8] = 300  # at x = 2 km
+    open_ground = ethorithm.signal_loss_db(flat, 1, 2, 3, 2)
+    behind = ethorithm.signal_loss_db(wall, 1, 2, 3, 2)
+    assert open_ground + 1 < behind < open_ground + 40
+    assert ethorithm.signal_loss_db(wall, 3, 2, 1, 2) == behind
+    assert ethorithm.signal_loss_db(wall, 1, 1, 1, 3) == ethorithm.signal_loss_db(flat, 1, 1, 1, 3)
+
+
+def test_signal_field():
+    terrain = ethorithm.make_terrain(1)
+    field = ethorithm.signal_field(terrain, 3.0, 1.0, 41)
+    assert (field.shape, field.dtype) == ((41, 41), np.float64)
+    assert np.unravel_index(field.argmin(), field.shape) == (10, 30)  # row y = 1 km, column x = 3 km
+    for row, column in ((0, 0), (40, 7), (12, 40)):
+        loss = ethorithm.signal_loss_db(terrain, 3.0, 1.0, column / 10, row / 10)
+        assert field[row, column] == pytest.approx(loss, abs=1e-9)
+
+
+def test_loss_is_lowest_at_the_phone():
+    rng = np.random.default_rng(1)
+    for seed in range(20):
+        terrain = ethorithm.make_terrain(seed, ridges=seed % 13, cells=64)
+        phone = rng.uniform(0, 4, 2)
+        assert ethorithm.signal_loss_db(terrain, *phone, *phone) == 0
+        assert ethorithm.signal_field(terrain, *phone, 30).min() > 0
+        assert min(ethorithm.random_search(ethorithm.signal_search_problem(terrain, *phone), 300, seed).values) > 0
+
+
+def test_signal_search_problem():
+    problem = ethorithm.signal_search_problem(ethorithm.make_terrain(1, 2.5), 0.5, 2.5)
+    assert isinstance(problem, ethorithm.ContinuousProblem)
+    assert problem.name == "signal_search"
+    np.testing.assert_array_equal(problem.lower, [0, 0])
+    np.testing.assert_array_equal(problem.upper, [2.5, 2.5])
+
+
+def test_the_swarm_finds_the_phone():
+    terrain = ethorithm.make_terrain(1)
+    swarm = ethorithm.make("pso")
+    swarm.initialize(ethorithm.signal_search_problem(terrain, 3.1, 2.7), seed=1)
+    swarm.step(20)
+    # The C++ tests pin the same numbers.
+    assert swarm.best_fitness == pytest.approx(18.564191185932351, abs=1e-6)
+    np.testing.assert_allclose(swarm.best_position, [3.1051165668032192, 2.7067579196426332], atol=1e-6)
+    assert swarm.best_fitness == ethorithm.signal_loss_db(terrain, 3.1, 2.7, *swarm.best_position)
+    swarm.step(80)
+    assert math.dist(swarm.best_position, (3.1, 2.7)) <= 0.025
+
+
+@pytest.mark.parametrize("phone", [(0, 2), (4, 1), (0, 0), (4, 0), (0, 4), (4, 4)])
+def test_phone_on_the_edge(phone):
+    terrain = ethorithm.make_terrain(6)
+    assert ethorithm.signal_loss_db(terrain, *phone, *phone) == 0
+    swarm = ethorithm.make("pso")
+    swarm.initialize(ethorithm.signal_search_problem(terrain, *phone), 1)
+    swarm.step(5)
+    assert math.isfinite(swarm.best_fitness)
+
+
+def test_a_terrain_outlives_its_python_object():
+    terrain = ethorithm.make_terrain(1)
+    problem = ethorithm.signal_search_problem(terrain, 3.1, 2.7)
+    before = ethorithm.lane_sweep(problem, 5, 5)
+    terrain.heights_m.fill(0)
+    del terrain
+    gc.collect()
+    assert ethorithm.lane_sweep(problem, 5, 5) == before
+
+
+def test_signal_search_checks_its_arguments():
+    for arguments, field in (
+        ({"size_km": 0.09}, "size_km"),
+        ({"size_km": NAN}, "size_km"),
+        ({"size_km": INF}, "size_km"),
+        ({"size_km": 1.1e6}, "size_km"),
+        ({"ridges": 13}, "ridges"),
+        ({"ridges": 1.5}, "ridges"),
+        ({"ridges": -1}, "ridges"),
+        ({"cells": 15}, "cells"),
+        ({"cells": 513}, "cells"),
+        ({"cells": 1e300}, "cells"),
+    ):
+        with pytest.raises(ValueError, match=f"^{field} must"):
+            ethorithm.make_terrain(1, **arguments)
+    with pytest.raises(TypeError, match="^ridges must be a number, not str"):
+        ethorithm.make_terrain(1, ridges="3")
+    with pytest.raises(ValueError, match="^seed must"):
+        ethorithm.make_terrain(-1)
+
+    terrain = flat_terrain()
+    takes_terrain = (
+        lambda terrain: ethorithm.terrain_height(terrain, 1, 1),
+        lambda terrain: ethorithm.signal_loss_db(terrain, 1, 1, 2, 2),
+        lambda terrain: ethorithm.signal_field(terrain, 1, 1, 5),
+        lambda terrain: ethorithm.signal_search_problem(terrain, 1, 1),
+    )
+    for call in takes_terrain:
+        with pytest.raises(TypeError, match="^terrain must be a Terrain, not ndarray"):
+            call(terrain.heights_m)
+        for changes in (
+            {"size_km": 0},
+            {"size_km": NAN},
+            {"cells": 15},
+            {"cells": 17},
+            {"cells": 1e300},
+            {"cells": 16.5},
+            {"heights_m": terrain.heights_m.ravel()},
+            {"heights_m": terrain.heights_m[:, :16]},
+            {"heights_m": terrain.heights_m * NAN},
+            {"heights_m": terrain.heights_m * 1e4},
+        ):
+            with pytest.raises(ValueError, match="^terrain"):
+                call(dataclasses.replace(terrain, **changes))
+    for bad in (-0.001, 4.001, NAN, INF):
+        for call, field in (
+            (lambda: ethorithm.signal_search_problem(terrain, bad, 1), "phone_x"),
+            (lambda: ethorithm.signal_search_problem(terrain, 1, bad), "phone_y"),
+            (lambda: ethorithm.signal_field(terrain, bad, 1, 5), "phone_x"),
+            (lambda: ethorithm.signal_field(terrain, 1, bad, 5), "phone_y"),
+            (lambda: ethorithm.signal_loss_db(terrain, bad, 1, 1, 1), "phone_x"),
+            (lambda: ethorithm.signal_loss_db(terrain, 1, bad, 1, 1), "phone_y"),
+            (lambda: ethorithm.signal_loss_db(terrain, 1, 1, bad, 1), "x"),
+            (lambda: ethorithm.signal_loss_db(terrain, 1, 1, 1, bad), "y"),
+            (lambda: ethorithm.terrain_height(terrain, bad, 1), "x_km"),
+            (lambda: ethorithm.terrain_height(terrain, 1, bad), "y_km"),
+        ):
+            with pytest.raises(ValueError, match=f"^{field} must"):
+                call()
+    for n in (0, 1, 1025, 2.5):
+        with pytest.raises(ValueError, match="^n must"):
+            ethorithm.signal_field(terrain, 1, 1, n)
+
+
+# ---- Simple searches ----
+
+
+def test_lane_sweep():
+    problem = ethorithm.ContinuousProblem([0, 10], [6, 14], lambda x: abs(x[0] - 5) + x[1])
+    trace = ethorithm.lane_sweep(problem, 2, 3)
+    assert isinstance(trace, ethorithm.SearchTrace)
+    assert [field.name for field in dataclasses.fields(trace)] == ["points", "values", "best_values", "best_index"]
+    np.testing.assert_array_equal(trace.points, [[1, 11], [3, 11], [5, 11], [5, 13], [3, 13], [1, 13]])
+    np.testing.assert_array_equal(trace.values, [15, 13, 11, 13, 15, 17])
+    np.testing.assert_array_equal(trace.best_values, [15, 13, 11, 11, 11, 11])
+    np.testing.assert_array_equal(trace.best_index, [0, 1, 2, 2, 2, 2])
+    assert (trace.points.dtype, trace.best_index.dtype) == (np.float64, np.int64)
+    np.testing.assert_array_equal(ethorithm.lane_sweep(problem, 1, 2).points, [[1.5, 12], [4.5, 12]])
+    np.testing.assert_array_equal(ethorithm.lane_sweep(problem, 2, 1).points, [[3, 11], [3, 13]])
+    assert trace == ethorithm.lane_sweep(problem, 2.0, 3)
+    assert trace != ethorithm.lane_sweep(problem, 3, 2)
+    assert trace != 3
+
+
+def test_random_search():
+    problem = ethorithm.signal_search_problem(ethorithm.make_terrain(1), 3.1, 2.7)
+    trace = ethorithm.random_search(problem, 500, seed=5)
+    assert trace.points.shape == (500, 2)
+    assert trace.points.min() >= 0 and trace.points.max() <= 4
+    np.testing.assert_array_equal(trace.best_values, np.minimum.accumulate(trace.values))
+    np.testing.assert_array_equal(trace.values[trace.best_index], trace.best_values)
+    assert trace == ethorithm.random_search(problem, 500, 5)
+    assert trace != ethorithm.random_search(problem, 500, 6)
+
+
+def test_simple_searches_with_nan():
+    problem = ethorithm.ContinuousProblem([0, 0], [1, 1], lambda x: NAN)
+    trace = ethorithm.random_search(problem, 3, 1)
+    assert np.isnan(trace.values).all()
+    np.testing.assert_array_equal(trace.best_values, [INF] * 3)
+    assert trace == ethorithm.random_search(problem, 3, 1)
+
+
+def test_simple_searches_check_their_arguments():
+    for dims in (1, 3):
+        problem = ethorithm.ContinuousProblem([0] * dims, [1] * dims, sphere)
+        with pytest.raises(ValueError, match="^problem must have 2 dimensions"):
+            ethorithm.lane_sweep(problem, 2, 2)
+        with pytest.raises(ValueError, match="^problem must have 2 dimensions"):
+            ethorithm.random_search(problem, 2, 1)
+    with pytest.raises(TypeError, match="^problem must be a ContinuousProblem, not GraphProblem"):
+        ethorithm.lane_sweep(ethorithm.random_tour(5, 1), 2, 2)
+    for bad in (0, -1, 1.5, 1_000_001, 1e300, NAN):
+        with pytest.raises(ValueError, match="^lanes must"):
+            ethorithm.lane_sweep(bowl(), bad, 1)
+        with pytest.raises(ValueError, match="^per_lane must"):
+            ethorithm.lane_sweep(bowl(), 1, bad)
+        with pytest.raises(ValueError, match="^count must"):
+            ethorithm.random_search(bowl(), bad, 1)
+    with pytest.raises(ValueError, match="^lanes times per_lane must be at most 1000000"):
+        ethorithm.lane_sweep(bowl(), 1001, 1000)
+
+
+def test_what_the_objective_raises_ends_a_simple_search():
+    def fail(x):
+        raise KeyError("boom")
+
+    with pytest.raises(KeyError, match="boom"):
+        ethorithm.lane_sweep(bowl(fail), 2, 2)
+    with pytest.raises(KeyError, match="boom"):
+        ethorithm.random_search(bowl(fail), 2, 1)
+
+
 # ---- Breeding from chosen parents ----
 
 
@@ -1361,6 +1606,13 @@ def test_other_threads_run_while_a_placement_problem_steps():
     assert optimizer.iteration == 20000
 
 
+def test_other_threads_run_while_a_signal_search_steps():
+    optimizer = ethorithm.make("pso")
+    optimizer.initialize(ethorithm.signal_search_problem(ethorithm.make_terrain(1), 3.1, 2.7), 1)
+    assert refused_while_stepping(optimizer, 10000) > 0
+    assert optimizer.iteration == 10000
+
+
 @pytest.mark.parametrize("algorithm", ["aco", "pso", "ga_binary"])
 def test_two_threads_on_one_optimizer(algorithm):
     optimizer = ready(algorithm)
@@ -1481,6 +1733,21 @@ def test_ctrl_c_stops_a_long_placement_step():
         print("stopped")
     """
     result = run_script(script)
+    assert_quiet_success(result)
+    assert result.stdout == "stopped\n"
+
+
+@pytest.mark.parametrize("search", ["lane_sweep(problem, 1000, 1000)", "random_search(problem, 1_000_000, 1)"])
+def test_ctrl_c_stops_a_simple_search(search):
+    script = CTRL_C + f"""
+    problem = ethorithm.placement_problem(ethorithm.make_town(100_000, 5, 4.0, 1), 1)
+    try:
+        ethorithm.{search}
+    except KeyboardInterrupt:
+        print("stopped")
+    """
+    # With so many homes, a million measurements take far longer than this.
+    result = run_script(script, timeout=15)
     assert_quiet_success(result)
     assert result.stdout == "stopped\n"
 

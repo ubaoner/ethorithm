@@ -113,6 +113,23 @@ class Unlocked {
   PyThreadState* thread_;
 };
 
+// Calls `work`, a library call with checkpoints, without the interpreter lock, but takes it back every SLICE to let
+// Python see Ctrl-C.
+template <class Work>
+void run_unlocked(const Work& work) {
+  std::optional<Unlocked> unlocked;
+  auto last = Clock::now();
+  const et::detail::AtCheckpoints at([&] {
+    if (Clock::now() - last < SLICE) return;
+    unlocked.reset();
+    check_signals();
+    unlocked.emplace();
+    last = Clock::now();
+  });
+  unlocked.emplace();
+  work();
+}
+
 // ---- Arguments ----
 
 // Throws a new error of the given type with `cause` as its __cause__.
@@ -546,6 +563,91 @@ py::array kmeans_placement(py::handle homes, py::handle stations, py::handle see
   return to_array(layout, {layout.size()});
 }
 
+// ---- Signal search ----
+
+// The package's Terrain is a Python class; these are its three fields.
+et::Terrain as_terrain(py::handle size_km, py::handle cells, py::handle heights_m) {
+  et::Terrain terrain;
+  terrain.size_km = as_double(size_km, "terrain.size_km");
+  terrain.cells = as_count(cells, "terrain.cells");
+  const DoubleArray heights = as_array(heights_m, "terrain.heights_m");
+  if (heights.ndim() != 2 || heights.shape(0) != heights.shape(1)) {
+    throw py::value_error("terrain.heights_m must have shape (cells + 1, cells + 1), not " + shape_of(heights));
+  }
+  terrain.heights_m.assign(heights.data(), heights.data() + heights.size());
+  return terrain;  // the library checks the rest
+}
+
+// Returns (size_km, cells, heights_m).
+py::tuple make_terrain(py::handle seed, py::handle size_km, py::handle ridges, py::handle cells) {
+  // A negative count must not become 0, which is allowed here.
+  if (as_double(ridges, "ridges") < 0.0) throw py::value_error("ridges must not be negative");
+  const std::uint64_t seed_value = as_unsigned(seed, "seed");
+  const et::Terrain terrain =
+      et::make_terrain(seed_value, as_double(size_km, "size_km"), as_count(ridges, "ridges"), as_count(cells, "cells"));
+  return py::make_tuple(terrain.size_km, terrain.cells,
+                        to_array(terrain.heights_m, {terrain.cells + 1, terrain.cells + 1}));
+}
+
+double terrain_height(py::handle size_km, py::handle cells, py::handle heights_m, py::handle x_km, py::handle y_km) {
+  return et::terrain_height(as_terrain(size_km, cells, heights_m), as_double(x_km, "x_km"), as_double(y_km, "y_km"));
+}
+
+double signal_loss_db(py::handle size_km, py::handle cells, py::handle heights_m, py::handle phone_x,
+                      py::handle phone_y, py::handle x, py::handle y) {
+  return et::signal_loss_db(as_terrain(size_km, cells, heights_m), as_double(phone_x, "phone_x"),
+                            as_double(phone_y, "phone_y"), as_double(x, "x"), as_double(y, "y"));
+}
+
+std::unique_ptr<PyContinuousProblem> signal_search_problem(py::handle size_km, py::handle cells, py::handle heights_m,
+                                                           py::handle phone_x, py::handle phone_y) {
+  return std::make_unique<PyContinuousProblem>(et::signal_search_problem(
+      as_terrain(size_km, cells, heights_m), as_double(phone_x, "phone_x"), as_double(phone_y, "phone_y")));
+}
+
+py::array signal_field(py::handle size_km, py::handle cells, py::handle heights_m, py::handle phone_x,
+                       py::handle phone_y, py::handle n) {
+  const et::Terrain terrain = as_terrain(size_km, cells, heights_m);
+  const double phone_east = as_double(phone_x, "phone_x");
+  const double phone_north = as_double(phone_y, "phone_y");
+  const std::size_t side = as_count(n, "n");
+  std::vector<double> field;
+  {
+    const Unlocked unlocked;
+    field = et::signal_field(terrain, phone_east, phone_north, side);
+  }
+  return to_array(field, {side, side});
+}
+
+// Returns (points, values, best_values, best_index).
+template <class Search>
+py::tuple simple_search(py::handle problem, const Search& search) {
+  const auto& function = as<PyContinuousProblem>(problem, "problem");
+  et::heuristics::SearchTrace trace;
+  // A Python objective keeps the lock, and sees Ctrl-C by itself.
+  if (function.calls_python()) trace = search(function.problem());
+  else run_unlocked([&] { trace = search(function.problem()); });
+  const std::size_t count = trace.points.size();
+  return py::make_tuple(to_array(trace.points), to_array(trace.values, {count}), to_array(trace.best_values, {count}),
+                        to_indices(trace.best_index));
+}
+
+py::tuple lane_sweep(py::handle problem, py::handle lanes, py::handle per_lane) {
+  const std::size_t lane_count = as_count(lanes, "lanes");
+  const std::size_t point_count = as_count(per_lane, "per_lane");
+  return simple_search(problem, [&](const et::ContinuousProblem& function) {
+    return et::heuristics::lane_sweep(function, lane_count, point_count);
+  });
+}
+
+py::tuple random_search(py::handle problem, py::handle count, py::handle seed) {
+  const std::size_t measurements = as_count(count, "count");
+  const std::uint64_t seed_value = as_unsigned(seed, "seed");
+  return simple_search(problem, [&](const et::ContinuousProblem& function) {
+    return et::heuristics::random_search(function, measurements, seed_value);
+  });
+}
+
 // ---- Optimizer ----
 
 const char* family_name(et::Family family) {
@@ -881,21 +983,7 @@ py::tuple solve_exact(py::handle problem, py::handle max_seconds) {
   const auto elapsed = [start] { return std::chrono::duration<double>(Clock::now() - start).count(); };
 
   std::optional<et::exact::BranchAndBound> solver;
-  // Calls `work` without the interpreter lock, but takes it back every SLICE to let Python see Ctrl-C.
-  const auto run = [](const auto& work) {
-    std::optional<Unlocked> unlocked;
-    auto last = Clock::now();
-    const et::detail::AtCheckpoints at([&] {
-      if (Clock::now() - last < SLICE) return;
-      unlocked.reset();
-      check_signals();
-      unlocked.emplace();
-      last = Clock::now();
-    });
-    unlocked.emplace();
-    work();
-  };
-  run([&] {
+  run_unlocked([&] {
     // A good first tour makes the search faster, and is the answer when the time runs out early.
     et::Tour tour = et::heuristics::nearest_neighbour(map);
     et::heuristics::local_search(map, et::heuristics::NeighbourLists(map), tour);
@@ -905,7 +993,7 @@ py::tuple solve_exact(py::handle problem, py::handle max_seconds) {
   std::size_t nodes = 1;
   while (!solver->done() && elapsed() < seconds) {
     const auto slice_start = Clock::now();
-    run([&] { solver->run(nodes); });
+    run_unlocked([&] { solver->run(nodes); });
     check_signals();
     if (Clock::now() - slice_start < SLICE) nodes = std::min(nodes * 2, MAX_SLICE_NODES);
     else nodes = std::max<std::size_t>(nodes / 2, 1);
@@ -991,4 +1079,12 @@ PYBIND11_MODULE(_core, m) {
   m.def("kmeans_placement", &kmeans_placement, py::arg("homes"), py::arg("stations"), py::arg("seed"),
         py::arg("starts") = 10,
         "Stations at the centres of the groups of homes that k-means finds: a simple rule, not the best layout.");
+  // Called by the functions of the same names in the package, which take and return its classes.
+  m.def("make_terrain", &make_terrain, py::arg("seed"), py::arg("size_km"), py::arg("ridges"), py::arg("cells"));
+  m.def("terrain_height", &terrain_height);
+  m.def("signal_loss_db", &signal_loss_db);
+  m.def("signal_search_problem", &signal_search_problem);
+  m.def("signal_field", &signal_field);
+  m.def("lane_sweep", &lane_sweep, py::arg("problem"), py::arg("lanes"), py::arg("per_lane"));
+  m.def("random_search", &random_search, py::arg("problem"), py::arg("count"), py::arg("seed"));
 }
