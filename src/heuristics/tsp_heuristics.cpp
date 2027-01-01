@@ -145,7 +145,8 @@ void MultiStart::run(std::size_t restarts) {
     detail::rotate_to(t, 0);
     detail::local_search(m, t);
     const double length = detail::tour_length(m, t);
-    if (length < best_length_) {
+    // The first tour counts even when its length overflows to infinity, so there is always a best one.
+    if (best_.empty() || length < best_length_) {
       best_length_ = length;
       best_ = std::move(t);
     }

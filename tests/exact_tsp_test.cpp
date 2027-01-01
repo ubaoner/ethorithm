@@ -154,3 +154,16 @@ TEST(ExactTsp, AcoWithinFivePercentOnGridRoadNetwork) {
   EXPECT_GE(aco.best().fitness, optimal - 1e-9);
   EXPECT_LE(aco.best().fitness, optimal * 1.05);
 }
+
+// It returned a list that visited one stop three times.
+TEST(ExactTsp, RefusesCostsWhoseEveryTourOverflows) {
+  const std::vector<Point2> square = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+  EXPECT_THROW(exact::solve_tsp(GraphProblem("huge", square, std::vector<double>(16, 1e308))), std::invalid_argument);
+
+  // One tour of finite length is enough: here 0, 1, 2, 3.
+  std::vector<double> cost(16, 1e308);
+  for (std::size_t i = 0; i < 4; ++i) cost[i * 4 + (i + 1) % 4] = 1.0;
+  const exact::ExactTour best = exact::solve_tsp(GraphProblem("ring", square, cost));
+  EXPECT_EQ(best.tour, (Tour{0, 1, 2, 3}));
+  EXPECT_EQ(best.length, 4.0);
+}

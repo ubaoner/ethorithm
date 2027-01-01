@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <limits>
 #include <numeric>
 #include <stdexcept>
 #include <vector>
@@ -186,4 +187,12 @@ TEST(Heuristics, ToursComeBackRotatedToStopZero) {
   Tour t{5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 0, 1, 2, 3, 4};
   local_search(p, t);
   EXPECT_TRUE(is_permutation_starting_at_zero(t, 20));
+}
+
+TEST(Heuristics, MultiStartHasATourEvenWhenEveryLengthOverflows) {
+  const GraphProblem p("huge", std::vector<Point2>(5, Point2{0, 0}), std::vector<double>(25, 1e308));
+  MultiStart ms(p, 1);
+  ms.run(3);
+  EXPECT_TRUE(is_permutation_starting_at_zero(ms.best_tour(), 5));
+  EXPECT_EQ(ms.best_length(), std::numeric_limits<double>::infinity());
 }
