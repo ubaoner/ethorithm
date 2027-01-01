@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <stdexcept>
+#include <string>
 #include <utility>
 
 namespace ethorithm {
@@ -14,6 +15,7 @@ constexpr double E = 2.71828182845904523536;
 
 void require_dims(std::size_t dims) {
   if (dims == 0) throw std::invalid_argument("dims must be at least 1");
+  if (dims > MAX_DIMS) throw std::invalid_argument("dims must be at most " + std::to_string(MAX_DIMS));
 }
 
 ContinuousProblem make(const char* name, std::size_t dims, double lo, double hi, double minimizer,

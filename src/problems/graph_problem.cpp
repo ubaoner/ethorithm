@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
+#include <string>
 #include <utility>
 
 namespace ethorithm {
@@ -14,6 +15,8 @@ std::vector<double> euclidean_costs(const std::vector<Point2>& p) {
   for (std::size_t i = 0; i < n; ++i) {
     for (std::size_t j = 0; j < n; ++j) {
       c[i * n + j] = std::hypot(p[i].x - p[j].x, p[i].y - p[j].y);
+      if (!std::isfinite(c[i * n + j]))
+        throw std::invalid_argument("points: too far apart, the distance between two of them is not finite");
     }
   }
   return c;
@@ -35,7 +38,8 @@ GraphProblem::GraphProblem(std::string name, std::vector<Point2> points, std::ve
     : name_(std::move(name)), points_(std::move(points)), cost_(std::move(cost)) {
   validate_points(points_);
   const std::size_t n = points_.size();
-  if (cost_.size() != n * n) {
+  // Divided, because n * n could wrap around.
+  if (cost_.size() % n != 0 || cost_.size() / n != n) {
     throw std::invalid_argument("cost: expected n*n entries");
   }
   for (double c : cost_) {
@@ -46,6 +50,10 @@ GraphProblem::GraphProblem(std::string name, std::vector<Point2> points, std::ve
 }
 
 GraphProblem GraphProblem::from_points(std::string name, std::vector<Point2> points) {
+  if (points.size() > MAX_COMPUTED_SIZE) {
+    throw std::invalid_argument("points: at most " + std::to_string(MAX_COMPUTED_SIZE) +
+                                " cities, because the cost matrix holds n * n numbers");
+  }
   validate_points(points);
   auto c = euclidean_costs(points);
   return GraphProblem(std::move(name), std::move(points), std::move(c));

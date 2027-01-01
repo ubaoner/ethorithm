@@ -5,6 +5,8 @@
 #include <limits>
 #include <stdexcept>
 
+#include "detail/table_size.hpp"
+
 namespace ethorithm {
 
 namespace {
@@ -146,6 +148,7 @@ void Abc::do_initialize(const ResolvedParams& params) {
   sources_ = params.integer("food_sources");
   limit_ = params.integer("limit");
   dims_ = problem().dimensions();
+  detail::check_table("2 * food_sources * dimensions", {2, sources_, dims_}, detail::MAX_COORDINATES);
 
   food_positions_.assign(sources_ * dims_, 0.0);
   food_fitness_.assign(sources_, 0.0);

@@ -6,6 +6,8 @@
 #include <stdexcept>
 #include <utility>
 
+#include "detail/table_size.hpp"
+
 namespace ethorithm {
 
 ParamSchema Ga::schema() const {
@@ -71,6 +73,10 @@ double Ga::evaluate(const std::uint8_t* chromosome, std::vector<double>& x) {
 void Ga::do_initialize(const ResolvedParams& params) {
   bits_ = params.integer("bits_per_dimension");
   dims_ = problem().dimensions();
+  const std::size_t agents = params.integer("population_size");
+  detail::check_table("population_size * dimensions", {agents, dims_}, detail::MAX_COORDINATES);
+  detail::check_table("population_size * dimensions * bits_per_dimension", {agents, dims_, bits_},
+                      detail::MAX_CHROMOSOME_BITS);
   breeding_.initialize(params, dims_ * bits_, rng());
   const std::size_t count = breeding_.count();
 
