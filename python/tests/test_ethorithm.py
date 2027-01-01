@@ -3,6 +3,7 @@ import dataclasses
 import gc
 import importlib.metadata
 import io
+import itertools
 import math
 import pathlib
 import platform
@@ -418,6 +419,30 @@ def test_set_explain():
     assert "explain_social" not in optimizer.population()["channels"]
     with pytest.raises(TypeError, match="on must be a bool"):
         optimizer.set_explain("no")
+
+
+def test_sizes_that_need_far_too_much_memory():
+    wide = ethorithm.ContinuousProblem(np.zeros(200_000), np.ones(200_000), sphere)
+    for algorithm, params in (("pso", {"population_size": 1000}), ("ga", {"population_size": 1000}),
+                              ("abc", {"food_sources": 500})):
+        optimizer = ethorithm.make(algorithm)
+        with pytest.raises(ValueError, match="dimensions: must be at most 100000000"):
+            optimizer.initialize(wide, 1, **params)
+        with pytest.raises(RuntimeError):
+            optimizer.step()
+
+    ants = ethorithm.make("aco")
+    ants.initialize(ethorithm.random_tour(1500, 1), 1, ant_count=500)
+    with pytest.raises(ValueError, match="explain recording"):
+        ants.set_explain(True)
+    assert "explain_choices" not in ants.population()["channels"]
+
+
+def test_pso_refuses_bounds_so_wide_that_its_pulls_overflow():
+    problem = ethorithm.ContinuousProblem([-8.9e307], [8.9e307], lambda x: abs(x[0]) / 1e300)
+    swarm = ethorithm.make("pso")
+    with pytest.raises(ValueError, match="dimension 0 is too wide"):
+        swarm.initialize(problem, 1, cognitive=4, social=4, max_velocity_fraction=1)
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="needs a memory limit")
@@ -1744,6 +1769,32 @@ def test_exact_result():
     assert result.length == pytest.approx(problem.costs[result.tour, np.roll(result.tour, -1)].sum())
     assert ethorithm.solve_exact(problem, INF).length == result.length
     assert ethorithm.solve_exact(problem, 0).proven is False
+
+
+def test_solve_exact_refuses_costs_whose_sum_overflows():
+    costs = np.full((4, 4), 1e308)
+    np.fill_diagonal(costs, 0)
+    problem = ethorithm.GraphProblem([[0, 0], [1, 0], [1, 1], [0, 1]], costs)
+    with pytest.raises(ValueError, match="costs are too large"):
+        ethorithm.solve_exact(problem)
+
+
+def test_solve_exact_is_right_about_maps_with_forbidden_legs():
+    """Legs priced to be avoided once led to tours "proven" to be the shortest that were not."""
+    rng = np.random.default_rng(1)
+    for price in (1e13, 1e54, 1e307):
+        for _ in range(20):
+            points = rng.uniform(0, 10, (6, 2))
+            costs = np.hypot(*(points[:, None] - points[None]).transpose(2, 0, 1))
+            forbidden = np.triu(rng.random((6, 6)) < 0.3, 1)
+            costs[forbidden | forbidden.T] = price
+            shortest = min(
+                sum(costs[a, b] for a, b in zip((0, *rest), (*rest, 0)))
+                for rest in itertools.permutations(range(1, 6))
+            )
+            result = ethorithm.solve_exact(ethorithm.GraphProblem(points, costs))
+            assert result.proven
+            assert result.length == pytest.approx(shortest, rel=1e-8)
 
 
 def test_exact_result_is_a_frozen_dataclass():
