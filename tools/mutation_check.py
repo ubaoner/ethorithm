@@ -33,6 +33,7 @@ ABC = "src/algorithms/abc.cpp"
 GA_BINARY = "src/algorithms/ga_binary.cpp"
 PLACEMENT_HEURISTICS = "src/heuristics/placement_heuristics.cpp"
 SIGNAL = "src/problems/signal_search.cpp"
+SEARCH_HEURISTICS = "src/heuristics/search_heuristics.cpp"
 KNAPSACK = "src/problems/knapsack.cpp"
 KNAPSACK_EXACT = "src/exact/knapsack_exact.cpp"
 
@@ -122,6 +123,10 @@ ALTERATIONS = (
      "if (std::tie(b.x, b.y) < std::tie(a.x, a.y)) std::swap(a, b);", ""),
     ("a ridge is rounded twice", SIGNAL,
      "std::fma(ridge.metres, slope * slope, hill)", "ridge.metres * (slope * slope) + hill"),
+    ("the sweep flies every lane the same way", SEARCH_HEURISTICS,
+     "lane % 2 == 0 ? k : per_lane - 1 - k", "k"),
+    ("a simple search keeps the worst as best", SEARCH_HEURISTICS,
+     "if (value < best_) {", "if (value > best_) {"),
     ("tour length leaves out the closing leg", TOUR,
      "for (std::size_t k = 0; k < n; ++k) total +=", "for (std::size_t k = 0; k + 1 < n; ++k) total +="),
     ("2-opt reverses one stop too few", TOUR,

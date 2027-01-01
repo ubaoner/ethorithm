@@ -22,6 +22,7 @@
 #include "ethorithm/exact/knapsack_exact.hpp"
 #include "ethorithm/exact/tsp_exact.hpp"
 #include "ethorithm/heuristics/placement_heuristics.hpp"
+#include "ethorithm/heuristics/search_heuristics.hpp"
 #include "ethorithm/heuristics/tsp_heuristics.hpp"
 #include "ethorithm/problems/knapsack.hpp"
 #include "ethorithm/problems/placement.hpp"
@@ -690,6 +691,60 @@ TEST(RandomInput, Terrains) {
     } catch (const std::invalid_argument&) {
       ++tally.refused;
     }
+  }
+  tally.expect_both();
+}
+
+TEST(RandomInput, SimpleSearches) {
+  Rng rng(15);
+  Tally tally;
+  for (int round = 0; round < 2000; ++round) {
+    SCOPED_TRACE(round);
+    const auto bounds = random_bounds(rng);
+    const auto mood = std::make_shared<Mood>(rng);
+    const auto count = [&] {
+      return chance(rng, 0.03) ? pick<std::size_t>(rng, {0, heuristics::MAX_MEASUREMENTS + 1, SIZE_MAX})
+                               : 1 + rng.uniform_index(12);
+    };
+    const std::vector<double>& lower = bounds.first;
+    const std::vector<double>& upper = bounds.second;
+    bool outside = false;
+    try {
+      // Most boxes get exactly two dimensions.
+      std::vector<double> low = lower, high = upper;
+      if (chance(rng, 0.9)) {
+        low.resize(2, 0.0);
+        high.resize(2, 1.0);
+      }
+      const ContinuousProblem problem("random", low, high, [&, low, high](const std::vector<double>& x) {
+        for (std::size_t d = 0; d < x.size(); ++d) {
+          if (!(x[d] >= low[d] && x[d] <= high[d])) outside = true;  // also for NaN
+        }
+        return mood->call((x[0] - low[0]) / (high[0] - low[0]));
+      });
+      const std::size_t lanes = count(), per_lane = count();
+      const bool sweep = chance(rng, 0.5);
+      const heuristics::SearchTrace trace = sweep ? heuristics::lane_sweep(problem, lanes, per_lane)
+                                                  : heuristics::random_search(problem, lanes, rng.next_u64());
+      const std::size_t n = sweep ? lanes * per_lane : lanes;
+      ASSERT_EQ(problem.dimensions(), 2u);
+      ASSERT_TRUE(trace.points.size() == n && trace.values.size() == n);
+      ASSERT_TRUE(trace.best_values.size() == n && trace.best_index.size() == n);
+      double best = INF;
+      for (std::size_t i = 0; i < n; ++i) {
+        if (trace.values[i] < best) best = trace.values[i];
+        ASSERT_EQ(trace.best_values[i], best);
+        ASSERT_LE(trace.best_index[i], i);
+        if (best < INF) {
+          ASSERT_EQ(trace.values[trace.best_index[i]], best);
+        }
+      }
+      ++tally.accepted;
+    } catch (const std::invalid_argument&) {
+      ++tally.refused;
+    } catch (const Interrupted&) {
+    }
+    ASSERT_FALSE(outside) << "the problem was asked about a point outside the bounds";
   }
   tally.expect_both();
 }
