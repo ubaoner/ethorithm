@@ -142,6 +142,7 @@ void GaBinary::breed_from(const std::vector<std::size_t>& picks, bool keep_picks
     cuts.push_back(children[i].cut);
   }
 
+  const Changing changing(*this);
   detail::BitBreeding breeding_before = breeding_;
   Solution best_before = best_;
   const Rng rng_before = rng();

@@ -9,7 +9,7 @@ class OptimizerBase;
 
 // Receives synchronous callbacks from an optimizer. Callbacks may query the
 // optimizer (population(), best(), iteration(), ...) but must not step or
-// re-initialize it.
+// re-initialize it: that throws std::logic_error.
 //
 // Timing (N = optimizer.iteration() before the step):
 //  - on_phase is called at the START of a phase: population() shows the state
