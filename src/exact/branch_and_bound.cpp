@@ -36,6 +36,7 @@ BranchAndBound::BranchAndBound(const GraphProblem& p, Tour upper_bound_tour)
       root_bound_(-std::numeric_limits<double>::infinity()) {
   if (!p.is_symmetric()) throw std::invalid_argument("branch-and-bound needs symmetric costs");
   detail::check_permutation(n_, best_);
+  detail::check_tree_cost({n_, cost_.data()}, "branch-and-bound");
   detail::rotate_to(best_, 0);
   best_length_ = detail::tour_length({n_, cost_.data()}, best_);
   base_.assign(n_ * n_, 0);

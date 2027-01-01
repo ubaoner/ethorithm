@@ -5,6 +5,8 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdlib>
+#include <limits>
+#include <numeric>
 #include <stdexcept>
 #include <vector>
 
@@ -13,6 +15,7 @@
 #include "ethorithm/exact/tsp_exact.hpp"
 #include "ethorithm/heuristics/tsp_heuristics.hpp"
 #include "ethorithm/problems/tsp.hpp"
+#include "ethorithm/rng.hpp"
 #include "support/fixtures.hpp"
 
 using namespace ethorithm;
@@ -99,4 +102,65 @@ TEST(HeldKarpBound, RunsFastAt150) {
   bounds::held_karp_bound(p);
   const double s = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
   EXPECT_LT(s, 0.5);
+}
+
+namespace {
+
+// A map with some legs so dear that no good tour uses them, as people write for "there is no road here".
+GraphProblem with_forbidden_legs(std::size_t n, Seed seed, double price) {
+  const GraphProblem base = tsp::random(n, seed);
+  std::vector<double> cost = base.costs();
+  Rng rng(seed);
+  for (int k = 0; k < 2; ++k) {
+    const std::size_t i = rng.uniform_index(n);
+    const std::size_t j = (i + 1) % n;  // a leg of the tour 0, 1, 2, ...
+    cost[i * n + j] = cost[j * n + i] = price;
+  }
+  return GraphProblem("forbidden legs", base.points(), cost);
+}
+
+}  // namespace
+
+// The length of a tour over such a leg used to drive the penalties so high that rounding ate the real costs.
+TEST(HeldKarpBound, ForbiddenLegsNeverLiftTheBoundAboveTheOptimum) {
+  for (const double price : {1e6, 1e13, 1e14, 1e16, 1e54, 1e200, 1e307, 1e308}) {
+    for (Seed s = 1; s <= 60; ++s) {
+      SCOPED_TRACE(testing::Message() << "price " << price << " seed " << s);
+      const std::size_t n = 6 + s % 6;
+      const GraphProblem p = with_forbidden_legs(n, s, price);
+      Tour around(n);
+      std::iota(around.begin(), around.end(), std::size_t{0});
+      const double opt = exact::solve_tsp(p).length;
+      ASSERT_LT(opt, 1e3);
+      const double known = p.tour_length(around);
+      EXPECT_LE(bounds::held_karp_bound(p, 1000, known).lower_bound, opt * (1 + 1e-9));
+      EXPECT_LE(bounds::held_karp_bound(p).lower_bound, opt * (1 + 1e-9));
+      // Still a useful bound, not just any that is low enough.
+      EXPECT_GT(bounds::held_karp_bound(p, 1000, known).lower_bound, 0.8 * opt);
+    }
+  }
+}
+
+TEST(HeldKarpBound, AnyUpperBoundGivesAValidBound) {
+  const double max = std::numeric_limits<double>::max();
+  for (Seed s = 1; s <= 40; ++s) {
+    const GraphProblem p = tsp::random(5 + s % 7, s);
+    const double opt = exact::solve_tsp(p).length;
+    for (const double upper : {-max, -1.0, 0.0, 5e-324, 1e6, 1e13, 1e15, 1e100, 1e300, max}) {
+      const double bound = bounds::held_karp_bound(p, 300, upper).lower_bound;
+      EXPECT_LE(bound, opt * (1 + 1e-9)) << "seed " << s << " upper " << upper;
+      EXPECT_GT(bound, 0.0) << "seed " << s << " upper " << upper;
+    }
+  }
+}
+
+TEST(HeldKarpBound, RefusesCostsWhoseSumOverflows) {
+  const GraphProblem p("huge", {{0, 0}, {1, 0}, {1, 1}, {0, 1}}, std::vector<double>(16, 1e308));
+  EXPECT_THROW(bounds::held_karp_bound(p), std::invalid_argument);
+}
+
+TEST(HeldKarpBound, ZeroCosts) {
+  const GraphProblem p("one place", std::vector<Point2>(6, Point2{1, 1}), std::vector<double>(36, 0.0));
+  EXPECT_EQ(bounds::held_karp_bound(p).lower_bound, 0.0);
+  EXPECT_EQ(bounds::held_karp_bound(p, 100, 5.0).lower_bound, 0.0);
 }
