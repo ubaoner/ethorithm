@@ -50,6 +50,14 @@ std::size_t RoadNetwork::edge_index(std::size_t a, std::size_t b) const {
 void RoadNetwork::shortest_paths(std::size_t source, std::vector<double>& dist,
                                  std::vector<std::size_t>& pred,
                                  const std::vector<std::size_t>* targets) const {
+  const auto check = [this](const char* field, std::size_t node) {
+    if (node >= nodes_.size())
+      throw std::invalid_argument(std::string(field) + ": node " + std::to_string(node) + " is out of range");
+  };
+  check("source", source);
+  if (targets) {
+    for (const std::size_t t : *targets) check("targets", t);
+  }
   const double inf = std::numeric_limits<double>::infinity();
   dist.assign(nodes_.size(), inf);
   pred.assign(nodes_.size(), NO_NODE);

@@ -48,7 +48,8 @@ class RoadNetwork {
 
   // Dijkstra from `source`: fills dist (size node_count, +inf where unreachable) and pred (size node_count,
   // npos for the source and unreachable nodes). With targets, stops once every target is settled; the
-  // distances and predecessors of settled nodes are final either way.
+  // distances and predecessors of settled nodes are final either way. Throws std::invalid_argument for a source or
+  // target that is not a node.
   void shortest_paths(std::size_t source, std::vector<double>& dist, std::vector<std::size_t>& pred,
                       const std::vector<std::size_t>* targets = nullptr) const;
 
