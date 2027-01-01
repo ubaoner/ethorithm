@@ -255,6 +255,9 @@ void refuse_tree_cost(const std::string& who) {
 }
 
 void check_tree_cost(Costs m, const std::string& who) {
+  // A 1-tree has n legs. Nearly always, even n of the dearest are cheap enough, and no tree is needed.
+  const double most = MAX_TREE_COST / static_cast<double>(m.n);
+  if (std::all_of(m.c, m.c + m.n * m.n, [most](double c) { return c <= most; })) return;
   // Every tour holds a 1-tree, so it is at least as long as the cheapest one.
   if (!(one_tree(m, std::vector<double>(m.n, 0.0), nullptr).cost <= MAX_TREE_COST)) refuse_tree_cost(who);
 }
