@@ -77,5 +77,16 @@ int main() {
   std::cout << "trips: average " << trips.average << " km, longest " << trips.longest << " km\n";
   if (trips.nearest != std::vector<std::size_t>{0, 0, 1} || trips.longest != 5.0) return 1;
   if (trips.average < 1.666 || trips.average > 1.667) return 1;
+
+  // Signal search: the same made-up terrain on every platform, and a swarm that finds the phone on it.
+  const auto terrain = ethorithm::make_terrain(1);
+  const double height = terrain.heights_m[64 * 129 + 64];
+  ethorithm::Pso swarm;
+  swarm.initialize(ethorithm::signal_search_problem(terrain, 3.1, 2.7), {}, 1);
+  for (int i = 0; i < 100; ++i) swarm.step();
+  const auto sweep = ethorithm::heuristics::lane_sweep(ethorithm::signal_search_problem(terrain, 3.1, 2.7), 10, 10);
+  std::cout << "terrain: " << height << " m, swarm " << swarm.best().fitness << " dB, sweep "
+            << sweep.best_values.back() << " dB\n";
+  if (height != 133.59702833524491 || swarm.best().fitness > 28.0 || sweep.points.size() != 100) return 1;
   return 0;
 }

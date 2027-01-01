@@ -20,6 +20,7 @@
 - `held_karp_bound` and `BranchAndBound` are right about legs above 1e300 as long as some tour avoids them, and never put a tour that costs nothing above 0. If every tour is longer than 1e300, `BranchAndBound::run` may be the one to throw.
 - Add `signal_search_problem`, "find the phone": where on a map is the signal of a transmitter strongest? `signal_loss_db` is the loss between two places, from the distance and the ground in between, in a simplified model. `signal_field` gives it on an even grid, to draw the map.
 - Add `make_terrain`, a made-up landscape (`Terrain`) with ridges on gentle hills. The same seed gives the same heights on every platform. `terrain_height` gives the height at any place.
+- Add `heuristics::lane_sweep` and `heuristics::random_search`, two simple searches to compare an optimizer with, for any `ContinuousProblem` with 2 dimensions. Their result, `SearchTrace`, holds every measurement in order and the best so far after each.
 
 ## 0.10.0
 
