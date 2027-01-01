@@ -7,6 +7,8 @@
 - `solve_tsp` refuses costs so large that the length of every tour overflows. It returned a list of stops that was not a tour.
 - `MultiStart` has a tour after its first start even when the length of every tour overflows. Its best tour stayed empty.
 - `RoadNetwork::shortest_paths` refuses a source or target that is not a node. It read and wrote out of bounds.
+- Stepping or initializing an optimizer from its own observer or objective throws `std::logic_error`, and so does `GaBinary::breed_from`. It was forbidden but not checked, and could crash or never end.
+- An optimizer that was moved from is not initialized: `step()` throws until it is initialized again. It crashed.
 
 ## 0.10.0
 

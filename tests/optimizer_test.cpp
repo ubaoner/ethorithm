@@ -1,11 +1,13 @@
 #include <gtest/gtest.h>
 
 #include <cstddef>
+#include <functional>
 #include <new>
 #include <stdexcept>
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 #include "ethorithm/algorithms/abc.hpp"
@@ -21,6 +23,7 @@
 #include "ethorithm/population.hpp"
 #include "ethorithm/problems/graph_problem.hpp"
 #include "ethorithm/problems/benchmarks.hpp"
+#include "ethorithm/problems/tsp.hpp"
 #include "support/random_search.hpp"
 
 using namespace ethorithm;
@@ -349,4 +352,136 @@ TEST(Population, ChannelLookup) {
   ASSERT_NE(g, nullptr);
   EXPECT_EQ(g->scope, ChannelScope::Global);
   EXPECT_EQ(pop.channel("missing"), nullptr);
+}
+
+namespace {
+
+BinaryProblem ones() {
+  return BinaryProblem("ones", 6, [](const BinaryProblem::Choices& x) {
+    double sum = 0.0;
+    for (const auto choice : x) sum += choice;
+    return -sum;
+  });
+}
+
+// What an optimizer that was moved from must do: say that it is not initialized, and take a new run.
+template <class Algorithm, class Problem>
+void expect_moved_from_is_uninitialized(const Problem& problem) {
+  Algorithm a, twin;
+  a.initialize(problem, {}, 1);
+  twin.initialize(problem, {}, 1);
+
+  Algorithm b = std::move(a);
+  EXPECT_FALSE(a.initialized());
+  EXPECT_THROW(a.step(), std::logic_error);
+  EXPECT_THROW(a.best(), std::logic_error);
+  EXPECT_THROW(a.population(), std::logic_error);
+  EXPECT_THROW(a.problem(), std::logic_error);
+
+  Algorithm c;
+  c = std::move(b);
+  EXPECT_FALSE(b.initialized());
+  EXPECT_THROW(b.step(), std::logic_error);
+  EXPECT_THROW(b.problem(), std::logic_error);
+
+  c.step();
+  twin.step();
+  EXPECT_EQ(c.population().positions, twin.population().positions);
+  EXPECT_EQ(c.best().fitness, twin.best().fitness);
+  EXPECT_EQ(c.iteration(), 1u);
+  EXPECT_EQ(c.evaluations(), twin.evaluations());
+
+  a.initialize(problem, {}, 1);
+  EXPECT_NO_THROW(a.step());
+  EXPECT_EQ(a.population().positions, twin.population().positions);
+}
+
+}  // namespace
+
+TEST(Optimizer, MovedFromIsNotInitialized) {
+  expect_moved_from_is_uninitialized<Pso>(benchmarks::sphere());
+  expect_moved_from_is_uninitialized<Ga>(benchmarks::sphere());
+  expect_moved_from_is_uninitialized<Abc>(benchmarks::sphere());
+  expect_moved_from_is_uninitialized<GaBinary>(ones());
+  expect_moved_from_is_uninitialized<Aco>(tsp::random(8, 1));
+  expect_moved_from_is_uninitialized<Mmas>(tsp::random(8, 1));
+  expect_moved_from_is_uninitialized<NearestUntangle>(tsp::random(8, 1));
+}
+
+namespace {
+
+// Calls back at the start of every phase and at the end of every iteration.
+class Callback : public Observer {
+ public:
+  explicit Callback(std::function<void()> call) : call_(std::move(call)) {}
+  void on_phase(std::string_view, const OptimizerBase&) override { call_(); }
+  void on_iteration_end(const OptimizerBase&) override { call_(); }
+
+ private:
+  std::function<void()> call_;
+};
+
+}  // namespace
+
+// Without the check, step() from an observer calls itself until the stack is full.
+TEST(Optimizer, ObserverCannotStepOrInitializeIt) {
+  Aco aco, twin;
+  aco.initialize(tsp::random(8, 1), {}, 1);
+  twin.initialize(tsp::random(8, 1), {}, 1);
+  int calls = 0;
+  Callback meddler([&] {
+    ++calls;
+    EXPECT_THROW(aco.step(), std::logic_error);
+    EXPECT_THROW(aco.initialize(tsp::random(5, 2), {}, 1), std::logic_error);
+  });
+  aco.set_observer(&meddler);
+  for (int i = 0; i < 3; ++i) aco.step();
+  EXPECT_EQ(calls, 3 * 4);  // three phases and the end of the iteration
+  for (int i = 0; i < 3; ++i) twin.step();
+  EXPECT_EQ(aco.iteration(), 3u);
+  EXPECT_EQ(aco.population().fitness, twin.population().fitness);
+
+  GaBinary ga;
+  ga.initialize(ones(), {}, 1);
+  Callback breeder([&] {
+    EXPECT_THROW(ga.step(), std::logic_error);
+    EXPECT_THROW(ga.breed_from({0, 1}), std::logic_error);
+  });
+  ga.set_observer(&breeder);
+  ga.step();
+  ga.breed_from({0, 1});
+  EXPECT_EQ(ga.iteration(), 2u);
+}
+
+TEST(Optimizer, ObjectiveCannotStepOrInitializeItsOwnOptimizer) {
+  Pso pso;
+  bool meddle = true;
+  const ContinuousProblem problem("meddler", {-1.0}, {1.0}, [&](const std::vector<double>& x) {
+    if (meddle) {
+      meddle = false;
+      pso.step();
+    }
+    return x[0] * x[0];
+  });
+  EXPECT_THROW(pso.initialize(problem, {}, 1), std::logic_error);
+  EXPECT_FALSE(pso.initialized());
+  pso.initialize(problem, {}, 1);
+  meddle = true;
+  EXPECT_THROW(pso.step(), std::logic_error);
+  EXPECT_NO_THROW(pso.step());  // the check does not outlive the call that failed
+}
+
+TEST(Optimizer, CopyMadeInsideACallbackIsFree) {
+  Aco aco;
+  aco.initialize(tsp::random(8, 1), {}, 1);
+  int steps = 0;
+  Callback copier([&] {
+    Aco copy = aco;
+    copy.set_observer(nullptr);
+    copy.step();
+    ++steps;
+  });
+  aco.set_observer(&copier);
+  aco.step();
+  EXPECT_EQ(steps, 4);
 }
