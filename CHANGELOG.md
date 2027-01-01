@@ -16,6 +16,7 @@
 - `ResolvedParams::integer` refuses a negative or too large value. Converting it was undefined.
 - `ContinuousProblem` refuses a `known_minimizer` that is not finite.
 - Python: Ctrl-C stops `solve_exact` also during its first node, which can take minutes on maps with thousands of stops.
+- `RoadNetwork::tour_problem` refuses more than 1,000,000,000 stops times nodes, before it allocates anything. It keeps that many numbers for `route`.
 
 ## 0.10.0
 

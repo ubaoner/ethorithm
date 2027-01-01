@@ -9,6 +9,8 @@
 #include <stdexcept>
 #include <string>
 
+#include "detail/table_size.hpp"
+
 namespace ethorithm {
 
 namespace {
@@ -106,6 +108,7 @@ GraphProblem RoadNetwork::tour_problem(std::string name,
                                        const std::vector<std::size_t>& stops) const {
   if (stops.size() < 3) throw std::invalid_argument("a tour needs at least 3 stops");
   check_stop_count("stops", stops.size());
+  detail::check_table("stops * nodes", {stops.size(), nodes_.size()}, detail::MAX_ROUTE_NODES);
   std::set<std::size_t> seen;
   for (std::size_t i = 0; i < stops.size(); ++i) {
     if (stops[i] >= nodes_.size())
