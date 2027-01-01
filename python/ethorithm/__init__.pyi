@@ -224,7 +224,10 @@ class Optimizer:
         before it come from parent_a; 0 copies parent_a. Changes nothing, not even the random numbers to come.
         """
     def set_explain(self, on: bool) -> None:
-        """Record the numbers behind each step, in channels named explain_*. Never changes the results."""
+        """Record the numbers behind each step, in channels named explain_*. Never changes the results.
+
+        ValueError if "aco" or "mmas" would record more than 10**9 numbers, ants * (n - 1) * n.
+        """
     def schema(self) -> list[_Parameter]: ...
     def population(self) -> _Population:
         """The current agents. All arrays are copies."""
@@ -235,7 +238,7 @@ class Optimizer:
         For binary problems, the best choices: 0.0 and 1.0, shape (n,).
 
         For graph problems, the best tour: stop indices (integers) in visiting order, shape (n,). With "aco" and
-        "mmas" it is empty before the first step.
+        "mmas" it is empty before the first step, and for as long as the length of every tour overflows to infinity.
         """
     @property
     def best_fitness(self) -> float:
@@ -262,7 +265,8 @@ def solve_exact(problem: GraphProblem, max_seconds: SupportsFloat | SupportsInde
     """Search for the shortest tour of a map with symmetric costs, for about max_seconds.
 
     The search stops between nodes. The first node is the slowest: on maps with a thousand stops or more it can take
-    longer than the limit.
+    longer than the limit. ValueError for costs that are not symmetric, or so large that every tour is longer than
+    1e300.
     """
 
 def knapsack_problem(

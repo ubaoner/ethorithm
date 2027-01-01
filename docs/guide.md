@@ -108,7 +108,7 @@ In `abc`, the agents are the bees and the food sources are in the global channel
 
 The `move_*` channels record each bee's last move. Use them rather than two snapshots of the sources: bees move one after another, so when two onlookers choose the same source, the second starts where the first left it. The point tried is the bee's position, its value the bee's fitness, and the source is `source_index`. A bee's row changes only when the bee moves: read the employed bees' moves when `onlooker` starts, and the onlookers' when `scout` starts. A scout's row is overwritten once more when it lands: `move_from` is the abandoned point, partner and dimension are -1, kept is 1 and trials 0. A move that would leave the bounds is clamped to them, so a bee whose source lies on a bound can end where it started. Before the first step, `move_from` is the bee's own point, partner and dimension are -1, kept and trials 0.
 
-`explain_choices` is by far the largest channel: ants * (n-1) * n doubles of 8 bytes. With 20 ants and 1,000 stops that is 20 * 999 * 1,000 * 8 bytes, about 160 MB, and every `population()` snapshot copies it.
+`explain_choices` is by far the largest channel: ants * (n-1) * n doubles of 8 bytes. With 20 ants and 1,000 stops that is 20 * 999 * 1,000 * 8 bytes, about 160 MB, and every `population()` snapshot copies it. A recording of more than 1,000,000,000 numbers is refused.
 
 ## Yes/no problems
 
