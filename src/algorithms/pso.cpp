@@ -10,6 +10,22 @@
 
 namespace ethorithm {
 
+namespace {
+
+// Whether a particle's velocity could become NaN: one pull overflows, and the other one too, the other way. The two best
+// positions then lie on either side of it, so its distances to them add up to at most the range. Everything here is in
+// units of the largest double.
+bool pulls_can_cancel(double range, double momentum, double cognitive, double social) {
+  const double width = range / std::numeric_limits<double>::max();
+  // The distance from which a pull of this strength reaches `room`.
+  const auto reach = [](double room, double strength) {
+    return strength > 0.0 ? room / strength : std::numeric_limits<double>::infinity();
+  };
+  return reach(1.0 - momentum * width, cognitive) + reach(1.0, social) <= width;
+}
+
+}  // namespace
+
 ParamSchema Pso::schema() const {
   return {
       {"population_size", ParamType::Integer, 2, 1000, 30, "Number of particles in the swarm."},
@@ -80,6 +96,11 @@ void Pso::do_initialize(const ResolvedParams& params) {
   const double vfrac = params.real("max_velocity_fraction");
   dims_ = p.dimensions();
   detail::check_table("population_size * dimensions", {count_, dims_}, detail::MAX_COORDINATES);
+  for (std::size_t d = 0; d < dims_; ++d) {
+    if (pulls_can_cancel(p.upper()[d] - p.lower()[d], inertia_ * vfrac, cognitive_, social_))
+      throw std::invalid_argument("bounds: the range of dimension " + std::to_string(d) +
+                                  " is too wide for this inertia, cognitive and social, their pulls could overflow");
+  }
 
   max_velocity_.assign(dims_, 0.0);
   for (std::size_t d = 0; d < dims_; ++d) {

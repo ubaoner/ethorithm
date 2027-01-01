@@ -11,6 +11,7 @@
 - An optimizer that was moved from is not initialized: `step()` throws until it is initialized again. It crashed.
 - Sizes that would need far too much memory are refused with `std::invalid_argument` before anything is allocated: more than 20,000 cities or stops (`GraphProblem::MAX_COMPUTED_SIZE`) in `GraphProblem::from_points`, the `tsp` generators, `RoadNetwork::tour_problem` and `StopTable`, more than 1,000,000 dimensions (`benchmarks::MAX_DIMS`) in the benchmark functions, populations of more than 100,000,000 coordinates in `pso`, `ga` and `abc`, or of more than 1,000,000,000 bits in `ga`, and an explain recording of more than 1,000,000,000 numbers in `aco` and `mmas`. A `GraphProblem` with your own cost matrix has no such limit.
 - `GraphProblem::from_points` says when points are too far apart for a finite distance. The message was about the cost matrix.
+- `pso` refuses bounds so wide (around 1e308) that the pulls on a particle could overflow and cancel out. Its velocity became NaN, and the particle was lost for the rest of the run.
 
 ## 0.10.0
 

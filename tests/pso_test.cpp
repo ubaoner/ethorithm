@@ -246,3 +246,27 @@ TEST(Pso, VelocityStaysWithinLimitBothWays) {
   }
   EXPECT_TRUE(fastest_down && fastest_up) << "the run never reached the limit, so it checked nothing";
 }
+
+// With pulls this strong, two of them can overflow in opposite directions. Their sum is NaN, and the particle stayed
+// there for the rest of the run.
+TEST(Pso, RefusesBoundsSoWideThatThePullsOverflow) {
+  const double wide = 8.9e307;
+  const ContinuousProblem problem("wide", {-1.0, -wide}, {1.0, wide}, [](const std::vector<double>& x) {
+    return std::sin(x[1] / 1e305) + std::cos(x[1] / 3e304);
+  });
+  const auto strong = Params().set("cognitive", 4).set("social", 4).set("max_velocity_fraction", 1);
+  Pso pso;
+  try {
+    pso.initialize(problem, strong, 1);
+    ADD_FAILURE() << "expected std::invalid_argument";
+  } catch (const std::invalid_argument& e) {
+    EXPECT_NE(std::string(e.what()).find("dimension 1"), std::string::npos) << e.what();
+  }
+
+  // The default pulls cannot, and the run stays inside the bounds.
+  for (Seed seed = 1; seed <= 20; ++seed) {
+    pso.initialize(problem, {}, seed);
+    for (int i = 0; i < 50; ++i) pso.step();
+    for (double x : pso.population().positions) ASSERT_LE(std::fabs(x), wide);
+  }
+}
