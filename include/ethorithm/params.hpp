@@ -35,7 +35,7 @@ class Params {
 class ResolvedParams {
  public:
   double real(const std::string& name) const;
-  std::size_t integer(const std::string& name) const;
+  std::size_t integer(const std::string& name) const;  // invalid_argument for a negative or too large value
 
  private:
   friend ResolvedParams resolve(const ParamSchema& schema, const Params& params);

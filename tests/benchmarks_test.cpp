@@ -112,6 +112,13 @@ TEST(ContinuousProblem, CustomFromData) {
   EXPECT_TRUE(p.known_minimizer().empty());
 }
 
+TEST(ContinuousProblem, NonFiniteKnownMinimizerThrows) {
+  auto obj = [](const std::vector<double>&) { return 0.0; };
+  using P = ContinuousProblem;
+  EXPECT_THROW(P("p", {0}, {1}, obj, {std::numeric_limits<double>::quiet_NaN()}), std::invalid_argument);
+  EXPECT_THROW(P("p", {0}, {1}, obj, {std::numeric_limits<double>::infinity()}), std::invalid_argument);
+}
+
 TEST(Benchmarks, RefusesTooManyDimensions) {
   const std::size_t huge = std::numeric_limits<std::size_t>::max();
   ethorithm::testing::largest_allocation = 0;

@@ -44,7 +44,8 @@ class Ga final : public ContinuousOptimizer {
   Solution best() const override;
 
   // The value of `count` bits (each 0 or 1, most significant first) on a linear scale: all zeros give exactly lo,
-  // all ones exactly hi. Needs lo <= hi and a finite hi - lo. Throws std::invalid_argument unless count is 1 to 32.
+  // all ones exactly hi. Throws std::invalid_argument unless count is 1 to 32, every bit 0 or 1, lo <= hi and hi - lo
+  // finite.
   static double decode(const std::uint8_t* bits, std::size_t count, double lo, double hi);
 
  protected:

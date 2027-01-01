@@ -30,6 +30,9 @@ ContinuousProblem::ContinuousProblem(std::string name, std::vector<double> lower
   if (!objective_) throw std::invalid_argument("objective must not be empty");
   if (!known_minimizer_.empty() && known_minimizer_.size() != lower_.size())
     throw std::invalid_argument("known_minimizer size must equal dimensions");
+  for (const double x : known_minimizer_) {
+    if (!std::isfinite(x)) throw std::invalid_argument("known_minimizer must hold finite numbers");
+  }
 }
 
 double ContinuousProblem::evaluate(const std::vector<double>& x) const {
