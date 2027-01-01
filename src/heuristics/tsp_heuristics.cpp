@@ -7,6 +7,7 @@
 
 #include "detail/neighbour_search.hpp"
 #include "detail/tour_search.hpp"
+#include "ethorithm/detail/checkpoint.hpp"
 
 namespace ethorithm {
 namespace heuristics {
@@ -95,6 +96,7 @@ NeighbourLists::NeighbourLists(const GraphProblem& p, std::size_t k) : n_(p.size
   flat_.reserve(n_ * k_);
   std::vector<std::size_t> others;
   for (std::size_t i = 0; i < n_; ++i) {
+    detail::checkpoint();
     others.clear();
     for (std::size_t j = 0; j < n_; ++j) {
       if (j != i) others.push_back(j);

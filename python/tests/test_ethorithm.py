@@ -1487,6 +1487,22 @@ def test_ctrl_c_stops_the_exact_solver():
     assert result.stdout == "stopped\n"
 
 
+def test_ctrl_c_stops_the_exact_solver_in_its_first_node():
+    script = """
+    import ethorithm
+    problem = ethorithm.random_tour(3000, 1)
+    """ + CTRL_C + """
+    try:
+        ethorithm.solve_exact(problem, 10**9)
+    except KeyboardInterrupt:
+        print("stopped")
+    """
+    # The first node of this map takes far longer than this.
+    result = run_script(script, timeout=15)
+    assert_quiet_success(result)
+    assert result.stdout == "stopped\n"
+
+
 @pytest.mark.skipif(not hasattr(signal, "setitimer"), reason="needs a signal timer")
 def test_signals_arrive_when_the_objective_is_not_python_code():
     result = run_script("""

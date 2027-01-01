@@ -5,6 +5,8 @@
 #include <utility>
 #include <vector>
 
+#include "ethorithm/detail/checkpoint.hpp"
+
 namespace ethorithm {
 namespace detail {
 
@@ -54,6 +56,7 @@ class NeighbourSearch {
   // Sets the smallest gain worth a move. Measured afresh after each move: a running total would drift, and once it
   // drifted to 0 or below, rounding noise could pass for a gain.
   void measure() {
+    checkpoint();
     double length = 0.0;
     for (std::size_t i = 0; i < n_; ++i) length += cost(t_[i], t_[next(i)]);
     eps_ = 1e-9 * length;
