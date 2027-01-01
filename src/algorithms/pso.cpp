@@ -17,6 +17,8 @@ namespace {
 // units of the largest double.
 bool pulls_can_cancel(double range, double momentum, double cognitive, double social) {
   const double width = range / std::numeric_limits<double>::max();
+  // The momentum can overflow on its own, and then any one pull the other way is enough.
+  if (momentum * width >= 1.0) return std::max(cognitive, social) * width >= 1.0;
   // The distance from which a pull of this strength reaches `room`.
   const auto reach = [](double room, double strength) {
     return strength > 0.0 ? room / strength : std::numeric_limits<double>::infinity();

@@ -263,6 +263,13 @@ TEST(Pso, RefusesBoundsSoWideThatThePullsOverflow) {
     EXPECT_NE(std::string(e.what()).find("dimension 1"), std::string::npos) << e.what();
   }
 
+  // Here the momentum overflows, and the only pull there is.
+  for (const char* pull : {"cognitive", "social"}) {
+    const auto one_pull = Params().set("inertia", 1.2).set("max_velocity_fraction", 1).set("cognitive", 0)
+                              .set("social", 0).set(pull, 3);
+    EXPECT_THROW(pso.initialize(problem, one_pull, 1), std::invalid_argument) << pull;
+  }
+
   // The default pulls cannot, and the run stays inside the bounds.
   for (Seed seed = 1; seed <= 20; ++seed) {
     pso.initialize(problem, {}, seed);
