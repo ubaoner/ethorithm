@@ -980,7 +980,7 @@ auto method(Result (T::*call)(Args...) const) {
 
 // ---- Exact solver ----
 
-// The time limit of solve_exact ran out in the middle of its first node.
+// The time limit of solve_exact ran out in the middle of a node.
 struct OutOfTime {};
 
 // Returns (tour, length, proven).
@@ -1000,20 +1000,18 @@ py::tuple solve_exact(py::handle problem, py::handle max_seconds) {
   });
   // The time per node grows with the map, so the slices start small and grow only while they are quick.
   std::size_t nodes = 1;
-  bool first = true;
   while (!solver->done() && elapsed() < seconds) {
     const auto slice_start = Clock::now();
-    // The first node is far slower than the others, so the time limit ends it in the middle. The solver cannot go on
-    // after that, but it still has the starting tour.
+    // A node of a large map takes long, so the time limit ends it in the middle. The solver cannot go on after that,
+    // but it still has the best tour it found.
     try {
       run_unlocked([&] { solver->run(nodes); },
                    [&] {
-                     if (first && elapsed() >= seconds) throw OutOfTime{};
+                     if (elapsed() >= seconds) throw OutOfTime{};
                    });
     } catch (const OutOfTime&) {
       break;
     }
-    first = false;
     check_signals();
     if (Clock::now() - slice_start < SLICE) nodes = std::min(nodes * 2, MAX_SLICE_NODES);
     else nodes = std::max<std::size_t>(nodes / 2, 1);
