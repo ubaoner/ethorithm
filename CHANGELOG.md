@@ -25,6 +25,7 @@
 - Add `heuristics::lane_sweep` and `heuristics::random_search`, two simple searches to compare an optimizer with, for any `ContinuousProblem` with 2 dimensions. Their result, `SearchTrace`, holds every measurement in order and the best so far after each.
 - The Python package has them too, under the same names. Stepping or searching a problem made by `signal_search_problem` calls no Python code, so other threads can run.
 - Add the example `examples/find_the_phone.cpp`.
+- **Results change:** `abc` gives up a food source after 200 failed moves in a row, not 40: the default of `limit` is now 200. With 40, scouts often threw away sources that were still getting better. Runs with default parameters change as soon as a source fails 40 times in a row. For the old results, set `limit` to 40.
 
 ## 0.10.0
 

@@ -191,6 +191,30 @@ TEST(Abc, BestSurvivesAbandonment) {
   EXPECT_GT(best_was_abandoned, 0u);
 }
 
+// On a flat objective every move fails, so the default limit alone decides when the first scout comes.
+TEST(Abc, SourcesSurvive200FailuresByDefault) {
+  class Worst : public Observer {
+   public:
+    void on_phase(std::string_view phase, const OptimizerBase& o) override {
+      if (phase != "scout") return;
+      const Population pop = o.population();
+      const auto& trials = data(pop, "trials");
+      trials_before_scout = *std::max_element(trials.begin(), trials.end());
+    }
+    double trials_before_scout = 0.0;
+  };
+  Worst worst;
+  Abc abc;
+  abc.set_observer(&worst);
+  abc.initialize(flat(2), {}, 1);
+  for (int s = 0; s < 400; ++s) {
+    abc.step();
+    ASSERT_EQ(scouts(abc.population()), worst.trials_before_scout > 200.0 ? 1u : 0u) << "step " << s;
+    if (worst.trials_before_scout > 200.0) return;
+  }
+  FAIL() << "no scout in 400 steps";
+}
+
 TEST(Abc, StaysInBounds) {
   const auto problem = benchmarks::schwefel();
   Abc abc;
@@ -830,6 +854,29 @@ TEST(Abc, ResultsArePinned) {
     if (g.custom) {
       EXPECT_GT(abc.evaluations(), 8u + 100u * 16u);  // scouts are part of what is pinned
     }
+  }
+}
+
+// Long enough for scouts. The rows with limit 40 are the results of v0.10.0 with its default parameters.
+TEST(Abc, OldDefaultGivesOldResults) {
+  struct Golden { bool old; Seed seed; double best; std::uint64_t hash; };
+  const Golden golden[] = {
+      {true, 1, 0.0, 2477249141463693924ull},
+      {true, 2, 0.0, 95549290250554716ull},
+      {false, 1, 0.0, 7053368512632526436ull},
+      {false, 2, 0.0, 15949243355160509596ull},
+  };
+  for (const Golden& g : golden) {
+    SCOPED_TRACE(testing::Message() << (g.old ? "limit 40" : "default") << " seed " << g.seed);
+    Abc abc;
+    abc.initialize(benchmarks::rastrigin(5), g.old ? Params().set("limit", 40) : Params(), g.seed);
+    std::uint64_t hash = ethorithm_test::bee_hash(abc.population());
+    for (int i = 0; i < 400; ++i) {
+      abc.step();
+      hash = ethorithm_test::bee_hash(abc.population(), hash);
+    }
+    EXPECT_EQ(abc.best().fitness, g.best);
+    EXPECT_EQ(hash, g.hash);
   }
 }
 #endif
