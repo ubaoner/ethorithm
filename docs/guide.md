@@ -394,6 +394,8 @@ std::vector<std::size_t> path = net.route(0, 1);  // node path between stops 0 a
 
 `StopTable` holds walking distances among a fixed pool of stops on a `RoadNetwork` and slices any selection into a tour problem, so a visitor can change the selection without recomputing shortest paths. Rows are computed on demand (one Dijkstra per pool stop); each pair's street route is kept once as compact node ids.
 
+The table keeps a reference to the network, which must outlive it. Passing a temporary network does not compile.
+
 ```cpp
 ethorithm::StopTable table(net, pool_nodes);  // road node per pool position
 table.ensure({0, 4, 9, 12});                   // compute what the first selection needs

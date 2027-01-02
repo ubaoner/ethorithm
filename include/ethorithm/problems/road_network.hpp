@@ -73,12 +73,13 @@ class RoadNetwork {
 // to every pool member plus the node paths to them (each pair stored once, as uint32 node ids); the predecessor
 // tree is dropped. subproblem() builds a GraphProblem for any subset of computed members with the same
 // arithmetic as RoadNetwork::tour_problem, so its costs equal tour_problem's bit for bit.
-// Holds a reference: the RoadNetwork must outlive the table.
+// Holds a reference: the RoadNetwork must outlive the table. A temporary one is refused at compile time.
 class StopTable {
  public:
   // pool_nodes: road node index per pool position. Throws std::invalid_argument for an empty pool, more than
   // GraphProblem::MAX_COMPUTED_SIZE stops, an out-of-range node or a duplicate node.
   StopTable(const RoadNetwork& network, std::vector<std::size_t> pool_nodes);
+  StopTable(const RoadNetwork&& network, std::vector<std::size_t> pool_nodes) = delete;
 
   std::size_t pool_size() const { return pool_.size(); }
   std::size_t computed_count() const { return computed_count_; }
