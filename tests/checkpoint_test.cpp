@@ -35,6 +35,22 @@ TEST(Checkpoint, TheFirstNodeOfTheExactSolverCanBeEnded) {
   EXPECT_EQ(calls, 5u);
 }
 
+// solve_exact of the Python package ends the first node when its time is up, and then reads what the solver has.
+TEST(Checkpoint, ASolverEndedInItsFirstNodeStillHasItsStartingTour) {
+  const GraphProblem problem = tsp::random(40, 1);
+  const Tour start = heuristics::nearest_neighbour(problem);
+  exact::BranchAndBound solver(problem, start);
+  const double length = solver.best_length();
+  std::size_t calls = 0;
+  const detail::AtCheckpoints at([&] {
+    if (++calls == 5) throw Stop();
+  });
+  EXPECT_THROW(solver.run(1), Stop);
+  EXPECT_FALSE(solver.done());
+  EXPECT_EQ(solver.best_tour(), start);
+  EXPECT_EQ(solver.best_length(), length);
+}
+
 TEST(Checkpoint, LocalSearchCanBeEnded) {
   const GraphProblem problem = tsp::random(60, 2);
   const heuristics::NeighbourLists near(problem);

@@ -303,9 +303,10 @@ def load_tsplib(path: str | os.PathLike[str]) -> GraphProblem:
 def solve_exact(problem: GraphProblem, max_seconds: SupportsFloat | SupportsIndex = 10.0) -> ExactResult:
     """Search for the shortest tour of a map with symmetric costs, for about max_seconds.
 
-    The search stops between nodes. The first node is the slowest: on maps with a thousand stops or more it can take
-    longer than the limit. ValueError for costs that are not symmetric, or so large that every tour is longer than
-    1e300.
+    If the time runs out, the result is the best tour so far, with proven False. The first node of the search, by far
+    the slowest, is ended in the middle. Later nodes are finished, and so is the work on the starting tour before the
+    search, so a large map can take somewhat longer than the limit. ValueError for costs that are not symmetric, or so
+    large that every tour is longer than 1e300.
     """
 
 def knapsack_problem(
