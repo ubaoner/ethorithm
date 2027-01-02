@@ -16,7 +16,7 @@
 - `ResolvedParams::integer` refuses a negative or too large value. Converting it was undefined.
 - `ContinuousProblem` refuses a `known_minimizer` that is not finite.
 - Python: Ctrl-C stops `solve_exact` also during its first node, which can take minutes on maps with thousands of stops.
-- Python: `max_seconds` of `solve_exact` also ends the first node of the search. The search could run far past a short limit on large maps. A run ended there returns the starting tour, with `proven` False.
+- Python: `max_seconds` of `solve_exact` also stops the search in the middle of a node, the first one included. It was only checked between nodes, and the search could run far past a short limit on large maps. A run stopped this way returns the best tour found so far, with `proven` False. Building the starting tour before the search is not limited.
 - **Breaking:** `StopTable` no longer accepts a temporary `RoadNetwork`: such code does not compile any more. The table keeps a reference to the network, which dangled as soon as the temporary was gone. Keep the network in a variable that lives at least as long as the table.
 - `RoadNetwork::tour_problem` refuses more than 1,000,000,000 stops times nodes, before it allocates anything. It keeps that many numbers for `route`.
 - `held_karp_bound` and `BranchAndBound` are right about legs above 1e300 as long as some tour avoids them, and never put a tour that costs nothing above 0. If every tour is longer than 1e300, `BranchAndBound::run` may be the one to throw.

@@ -51,6 +51,24 @@ TEST(Checkpoint, ASolverEndedInItsFirstNodeStillHasItsStartingTour) {
   EXPECT_EQ(solver.best_length(), length);
 }
 
+TEST(Checkpoint, ASolverEndedInALaterNodeStillHasTheBestTourItFound) {
+  const GraphProblem problem = tsp::random(60, 3);
+  Tour start(problem.size());  // a poor tour, so that the search finds better ones
+  for (std::size_t i = 0; i < start.size(); ++i) start[i] = i;
+  exact::BranchAndBound solver(problem, start);
+  solver.run(1);
+  ASSERT_FALSE(solver.done());
+  const double length = solver.best_length();
+  std::size_t calls = 0;
+  const detail::AtCheckpoints at([&] {
+    if (++calls == 200) throw Stop();
+  });
+  EXPECT_THROW(solver.run(1000000), Stop);
+  EXPECT_FALSE(solver.done());
+  EXPECT_LE(solver.best_length(), length);
+  EXPECT_DOUBLE_EQ(problem.tour_length(solver.best_tour()), solver.best_length());
+}
+
 TEST(Checkpoint, LocalSearchCanBeEnded) {
   const GraphProblem problem = tsp::random(60, 2);
   const heuristics::NeighbourLists near(problem);

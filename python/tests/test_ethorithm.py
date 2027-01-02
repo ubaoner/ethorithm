@@ -1809,6 +1809,16 @@ def test_exact_time_limit_stops_the_first_node():
     assert result.length == start.length
 
 
+def test_exact_time_limit_during_later_nodes_gives_a_tour():
+    problem = ethorithm.random_tour(200, 1)
+    # The first node is done well within the limit, the whole search is not.
+    start = ethorithm.solve_exact(problem, 0)
+    result = ethorithm.solve_exact(problem, 0.3)
+    assert not result.proven
+    assert sorted(result.tour) == list(range(200))
+    assert result.length <= start.length
+
+
 @pytest.mark.skipif(not hasattr(signal, "setitimer"), reason="needs a signal timer")
 def test_signals_arrive_when_the_objective_is_not_python_code():
     result = run_script("""
