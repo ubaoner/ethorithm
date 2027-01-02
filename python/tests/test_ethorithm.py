@@ -232,6 +232,19 @@ def test_mutation_rate_of_ga_binary_is_automatic_by_default():
         bits(mutation_rate=-0.5)
 
 
+def test_mutation_rate_of_ga_is_automatic_by_default():
+    def bits(**params):
+        optimizer = ready("ga", **params)
+        optimizer.step(20)
+        return optimizer.population()["channels"]["chromosome"]
+
+    automatic = bits()
+    np.testing.assert_array_equal(automatic, bits(mutation_rate=3 / automatic.shape[1]))
+    np.testing.assert_array_equal(automatic, bits(mutation_rate=-1))
+    with pytest.raises(ValueError, match="mutation_rate"):
+        bits(mutation_rate=-0.5)
+
+
 def test_make_checks_its_id():
     with pytest.raises(ValueError, match="nope"):
         ethorithm.make("nope")
