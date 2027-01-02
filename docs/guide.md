@@ -69,7 +69,7 @@ Explain recording is opt-in and off by default. With `set_explain(true)` (before
 | `mmas` | `explain_deposit` | agent / 1 | Pheromone amount the ant deposits: 0 for all but the round's best ant, and for that one too when the best tour so far deposits |
 | `mmas` | `explain_raw_tours` | agent / n | As for `aco` |
 | `mmas` | `explain_deposit_source` | global / 1 | Which tour deposits: 0 the round's best, 1 the best so far |
-| `ga` | `chromosome` | agent / bits | All bits of the agent, dimension after dimension, most significant bit first; bits = dimensions * `bits_per_dimension` |
+| `ga` | `chromosome` | agent / bits | All bits of the agent, dimension after dimension, most significant bit first; bits = dimensions * `bits_per_dimension`. They are a [Gray code](#the-bits-of-ga) unless `gray_code` is 0 |
 | `ga` | `parents` | agent / 2 | Rows of both parents in the population before the step; an elite points to itself |
 | `ga` | `crossover_point` | agent / 1 | Index of the first bit from the second parent; 0 means a copy of the first |
 | `ga` | `mutated_bits` | agent / bits | 1.0 if mutation flipped that bit, else 0.0 |
@@ -103,13 +103,23 @@ Once explain is on and the optimizer is initialized, all its `explain_*` channel
 
 To draw where the children of `ga` or `ga_binary` come from, keep the snapshot from before the step, because `parents` refers to its rows. Or read `population()` in an observer when `evaluate` starts: until `replacement` has run, `chromosome`, positions, fitness and roles are still the old population's, while the other three channels already describe the children. The new roles appear only after `replacement`. Use them to find the elites: an agent that points to itself need not be one, because a child can have the same parent twice, and that parent can be its own row. Before the first step, every agent points to itself.
 
+`explain_choices` is by far the largest channel: ants * (n-1) * n doubles of 8 bytes. With 20 ants and 1,000 stops that is 20 * 999 * 1,000 * 8 bytes, about 160 MB, and every `population()` snapshot copies it. A recording of more than 1,000,000,000 numbers is refused.
+
+### The bits of `ga`
+
+`ga` turns every coordinate into `bits_per_dimension` bits, which stand for a whole number on a grid over the bounds. By default they are a Gray code, in which neighbouring numbers always differ in one bit, so the bits in `chromosome` are not the number written in binary. To read them, go from the first, most significant bit to the last: each bit says whether the binary digit differs from the one before it. So 0110 in Gray code is 0100 in binary, which is 4, and 1000 is 1111, the largest number. In C++, `Ga::decode` does this; its last argument says whether the bits are a Gray code. The agents' positions are already decoded.
+
+With `gray_code` 0 the bits are the plain binary number. That is easier to read, but neighbours can differ in many bits, such as 0111 and 1000. If the best place is just past such a step, the whole population can get stuck on the wrong side of it, and more steps do not help.
+
+The default `mutation_rate`, -1, means automatic: 3 / number of bits of an individual, so three flips per child on average. A value from 0 to 1 sets a fixed chance.
+
+### The bees of `abc`
+
 In `abc`, the agents are the bees and the food sources are in the global channels. Rows 0 to F-1 are the employed bees, each on its own source, and rows F to 2F-1 the onlookers. A bee's position is the point it last tried, which its source took over only if it was better. The channels are up to date at the start of every phase. When a source has been abandoned, the bee in its row has the role `scout` until the next step's `employed` phase has run, and stands on the source's new, random point.
 
 `onlooker_shares` is the chance of each source to be chosen by an onlooker. It is set after the employed bees have moved, so an observer sees it when `onlooker` starts, and it stays as it is until that phase starts again. What the onlookers find therefore does not show in it. Before the first `onlooker` phase it is all zeros. If the weights add up to 0 or to infinity, all sources have the same share.
 
 The `move_*` channels record each bee's last move. Use them rather than two snapshots of the sources: bees move one after another, so when two onlookers choose the same source, the second starts where the first left it. The point tried is the bee's position, its value the bee's fitness, and the source is `source_index`. A bee's row changes only when the bee moves: read the employed bees' moves when `onlooker` starts, and the onlookers' when `scout` starts. A scout's row is overwritten once more when it lands: `move_from` is the abandoned point, partner and dimension are -1, kept is 1 and trials 0. A move that would leave the bounds is clamped to them, so a bee whose source lies on a bound can end where it started. Before the first step, `move_from` is the bee's own point, partner and dimension are -1, kept and trials 0.
-
-`explain_choices` is by far the largest channel: ants * (n-1) * n doubles of 8 bytes. With 20 ants and 1,000 stops that is 20 * 999 * 1,000 * 8 bytes, about 160 MB, and every `population()` snapshot copies it. A recording of more than 1,000,000,000 numbers is refused.
 
 ## Yes/no problems
 

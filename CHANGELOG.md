@@ -28,6 +28,8 @@
 - **Results change:** `abc` gives up a food source after 200 failed moves in a row, not 40: the default of `limit` is now 200. With 40, scouts often threw away sources that were still getting better. Runs with default parameters change as soon as a source fails 40 times in a row. For the old results, set `limit` to 40.
 - **Results change:** `ga_binary` chooses its mutation rate by itself: the default of `mutation_rate` is now -1, which means automatic, 1 / number of choices. The old default, 0.05, suited 20 choices and was far too high for 200. Values from 0 to 1 still set a fixed rate, and 0 still turns mutation off. For the old results, set `mutation_rate` to 0.05. `schema()` gives the range as -1 to 1, but numbers between -1 and 0 are refused.
 - **Results change:** `ga` does the same with 3 / number of bits, where an individual has dimensions * `bits_per_dimension` bits. The old default, 0.01, was too low for few dimensions. For the old rate, set `mutation_rate` to 0.01.
+- **Results change, breaking:** the bits of `ga` are a Gray code, in which neighbouring numbers differ in one bit. In plain binary they can differ in many, such as 0111 and 1000, and a population on the wrong side of such a step could stay beside the minimum for good. The channel `chromosome` holds the Gray code, and the new parameter `gray_code` set to 0 brings plain binary back. For all the old results of `ga`, set `gray_code` to 0 and `mutation_rate` to 0.01.
+- **Breaking:** `Ga::decode` needs a fifth argument, `gray_code`: true for the bits of a run with default parameters, false for plain binary numbers, as before. Without it, old code would still compile and read the new bits wrongly.
 
 ## 0.10.0
 

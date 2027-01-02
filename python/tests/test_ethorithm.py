@@ -245,6 +245,23 @@ def test_mutation_rate_of_ga_is_automatic_by_default():
         bits(mutation_rate=-0.5)
 
 
+@pytest.mark.parametrize("gray", [True, False])
+def test_bits_of_ga_are_a_gray_code_unless_told_otherwise(gray):
+    spec = next(p for p in ethorithm.make("ga").schema() if p["name"] == "gray_code")
+    assert (spec["min"], spec["max"], spec["default"]) == (0, 1, 1)
+    optimizer = ready("ga", **({} if gray else {"gray_code": 0}))
+    optimizer.step(5)
+    population = optimizer.population()
+    problem = small_problem("ga")
+    dims = len(problem.lower)
+    bits = population["channels"]["chromosome"].reshape(-1, dims, 16).astype(int)
+    if gray:
+        bits = np.bitwise_xor.accumulate(bits, axis=2)
+    numbers = bits @ (2 ** np.arange(15, -1, -1))
+    expected = problem.lower + (problem.upper - problem.lower) * numbers / (2**16 - 1)
+    np.testing.assert_allclose(population["positions"], expected, rtol=1e-12, atol=1e-12)
+
+
 def test_make_checks_its_id():
     with pytest.raises(ValueError, match="nope"):
         ethorithm.make("nope")

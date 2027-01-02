@@ -58,27 +58,52 @@ std::vector<double> channel_after_step(const char* channel, const char* param, d
 TEST(Ga, DecodeExtremes) {
   for (std::size_t count : {std::size_t{4}, std::size_t{32}}) {
     const std::vector<std::uint8_t> zeros(count, 0), ones(count, 1);
-    EXPECT_EQ(Ga::decode(zeros.data(), count, -5.12, 5.12), -5.12);
-    EXPECT_EQ(Ga::decode(ones.data(), count, -5.12, 5.12), 5.12);
-    // Here lo + (hi - lo) rounds away from hi.
-    EXPECT_EQ(Ga::decode(ones.data(), count, -1e17, 1.0), 1.0);
-    // The widest range a ContinuousProblem accepts.
-    const double half = std::numeric_limits<double>::max() / 2;
-    EXPECT_EQ(Ga::decode(zeros.data(), count, -half, half), -half);
-    EXPECT_EQ(Ga::decode(ones.data(), count, -half, half), half);
+    std::vector<std::uint8_t> first(count, 0);  // the largest number in Gray code
+    first[0] = 1;
+    for (const bool gray : {false, true}) {
+      const std::uint8_t* largest = gray ? first.data() : ones.data();
+      EXPECT_EQ(Ga::decode(zeros.data(), count, -5.12, 5.12, gray), -5.12);
+      EXPECT_EQ(Ga::decode(largest, count, -5.12, 5.12, gray), 5.12);
+      // Here lo + (hi - lo) rounds away from hi.
+      EXPECT_EQ(Ga::decode(largest, count, -1e17, 1.0, gray), 1.0);
+      // The widest range a ContinuousProblem accepts.
+      const double half = std::numeric_limits<double>::max() / 2;
+      EXPECT_EQ(Ga::decode(zeros.data(), count, -half, half, gray), -half);
+      EXPECT_EQ(Ga::decode(largest, count, -half, half, gray), half);
+    }
   }
 }
 
 TEST(Ga, DecodeReadsMostSignificantBitFirst) {
   const std::vector<std::uint8_t> eight = {1, 0, 0, 0}, one = {0, 0, 0, 1};
-  EXPECT_DOUBLE_EQ(Ga::decode(eight.data(), 4, 0.0, 15.0), 8.0);
-  EXPECT_DOUBLE_EQ(Ga::decode(one.data(), 4, 0.0, 15.0), 1.0);
+  EXPECT_DOUBLE_EQ(Ga::decode(eight.data(), 4, 0.0, 15.0, false), 8.0);
+  EXPECT_DOUBLE_EQ(Ga::decode(one.data(), 4, 0.0, 15.0, false), 1.0);
+  EXPECT_DOUBLE_EQ(Ga::decode(one.data(), 4, 0.0, 15.0, true), 1.0);
+}
+
+TEST(Ga, GrayNeighboursDifferInOneBit) {
+  const std::size_t count = 10;
+  std::vector<std::vector<std::uint8_t>> word_of(1u << count);  // the bits that stand for each number
+  for (std::size_t w = 0; w < word_of.size(); ++w) {
+    std::vector<std::uint8_t> bits(count);
+    for (std::size_t b = 0; b < count; ++b) bits[b] = w >> (count - 1 - b) & 1;
+    const double value = Ga::decode(bits.data(), count, 0.0, 1023.0, true);
+    const auto number = static_cast<std::size_t>(std::lround(value));
+    ASSERT_EQ(value, static_cast<double>(number));
+    ASSERT_TRUE(word_of.at(number).empty()) << "two words for " << number;
+    word_of[number] = bits;
+  }
+  for (std::size_t v = 1; v < word_of.size(); ++v) {
+    int differ = 0;
+    for (std::size_t b = 0; b < count; ++b) differ += word_of[v][b] != word_of[v - 1][b];
+    EXPECT_EQ(differ, 1) << v - 1 << " and " << v;
+  }
 }
 
 TEST(Ga, DecodeRejectsUnsupportedBitCounts) {
   const std::vector<std::uint8_t> bits(33, 1);
-  EXPECT_THROW(Ga::decode(bits.data(), 0, 0.0, 1.0), std::invalid_argument);
-  EXPECT_THROW(Ga::decode(bits.data(), 33, 0.0, 1.0), std::invalid_argument);
+  EXPECT_THROW(Ga::decode(bits.data(), 0, 0.0, 1.0, true), std::invalid_argument);
+  EXPECT_THROW(Ga::decode(bits.data(), 33, 0.0, 1.0, true), std::invalid_argument);
 }
 
 TEST(Ga, ConvergesOnSphere) {
@@ -162,12 +187,13 @@ TEST(Ga, ChannelsBeforeFirstStep) {
 
 // Until `replacement` has run, an observer sees the old population next to the family tree of the new one, and
 // can build every child from the two. Nothing it reads is left over from the step before.
-TEST(Ga, ObserverCanRebuildEveryChild) {
+void expect_observer_can_rebuild_every_child(bool gray) {
   const std::size_t n = 12, dims = 2, bits = 8, total = dims * bits, elitism = 3;
   const auto problem = benchmarks::rastrigin(dims);
   Ga ga;
   ga.initialize(problem, Params().set("population_size", 12).set("bits_per_dimension", 8).set("elitism", 3)
-                             .set("mutation_rate", 0.1).set("crossover_rate", 0.7), 5);
+                             .set("mutation_rate", 0.1).set("crossover_rate", 0.7)
+                             .set("gray_code", gray ? 1 : 0), 5);
   std::size_t crossed = 0, copied = 0, flipped = 0;
   for (int s = 0; s < 20; ++s) {
     SCOPED_TRACE(testing::Message() << "step " << s);
@@ -234,7 +260,7 @@ TEST(Ga, ObserverCanRebuildEveryChild) {
       }
       std::vector<double> x(dims);
       for (std::size_t d = 0; d < dims; ++d) {
-        x[d] = Ga::decode(&chromosome[d * bits], bits, problem.lower()[d], problem.upper()[d]);
+        x[d] = Ga::decode(&chromosome[d * bits], bits, problem.lower()[d], problem.upper()[d], gray);
         EXPECT_EQ(after.positions[i * dims + d], x[d]);
       }
       EXPECT_EQ(after.fitness[i], problem.evaluate(x));
@@ -245,6 +271,13 @@ TEST(Ga, ObserverCanRebuildEveryChild) {
   EXPECT_GT(crossed, 0u);
   EXPECT_GT(copied, 0u);
   EXPECT_GT(flipped, 0u);
+}
+
+TEST(Ga, ObserverCanRebuildEveryChild) {
+  for (const bool gray : {false, true}) {
+    SCOPED_TRACE(gray ? "Gray code" : "plain binary");
+    expect_observer_can_rebuild_every_child(gray);
+  }
 }
 
 TEST(Ga, TournamentSizeSetsSelectionPressure) {
@@ -373,6 +406,26 @@ TEST(Ga, RunsWhenNoValueIsFinite) {
   }
 }
 
+// f(x) = (x - 0.502)^2 on [0, 1]. Just below 0.5 the plain bits are 0111..., just above it 1000...: a population on the
+// wrong side would have to flip many bits at once, and never leaves, however long it runs.
+TEST(Ga, GrayCodeDoesNotGetStuckBesideAMinimum) {
+  const ContinuousProblem parabola("parabola", {0.0}, {1.0},
+                                   [](const std::vector<double>& x) { return (x[0] - 0.502) * (x[0] - 0.502); });
+  const auto stuck = [&parabola](const Params& params) {
+    int count = 0;
+    for (Seed seed = 1; seed <= 100; ++seed) {
+      Ga ga;
+      ga.initialize(parabola, params, seed);
+      for (int i = 0; i < 1000; ++i) ga.step();
+      count += std::fabs(ga.best().position[0] - 0.502) > 0.001;
+    }
+    return count;
+  };
+  EXPECT_EQ(stuck({}), 0);
+  EXPECT_EQ(stuck(Params().set("mutation_rate", 0.01)), 0);  // not only because the default rate is higher
+  EXPECT_GT(stuck(Params().set("mutation_rate", 0.01).set("gray_code", 0)), 10);
+}
+
 TEST(Ga, Deterministic) {
   Ga a, b, c;
   a.initialize(benchmarks::rastrigin(), {}, 5);
@@ -407,16 +460,16 @@ TEST(Ga, ResultsAreBitIdentical) {
       {OLD_DEFAULTS, 2, 1.2207403787600855e-08, 11641130054171577350ull},
       {CUSTOM, 1, 0.00080628681276432429, 17962155826654222559ull},
       {CUSTOM, 2, 0.00080628681276432429, 2475199002700627786ull},
-      {DEFAULTS, 1, 2.2583697006978315e-06, 17838418601562961624ull},
-      {DEFAULTS, 2, 6.4699240074090244e-07, 5843072744495302379ull},
+      {DEFAULTS, 1, 1.2329477825433843e-06, 10535163470361600486ull},
+      {DEFAULTS, 2, 9.3386638974830119e-06, 6833121168791847931ull},
   };
   for (const Golden& g : golden) {
     SCOPED_TRACE(testing::Message() << "kind " << g.kind << " seed " << g.seed);
     Params params;
-    if (g.kind == OLD_DEFAULTS) params.set("mutation_rate", 0.01);
+    if (g.kind == OLD_DEFAULTS) params.set("mutation_rate", 0.01).set("gray_code", 0);
     if (g.kind == CUSTOM) {
       params.set("population_size", 30).set("bits_per_dimension", 8).set("crossover_rate", 0.7)
-          .set("mutation_rate", 0.05).set("tournament_size", 2).set("elitism", 3);
+          .set("mutation_rate", 0.05).set("tournament_size", 2).set("elitism", 3).set("gray_code", 0);
     }
     Ga ga;
     ga.initialize(benchmarks::sphere(), params, g.seed);
@@ -431,10 +484,10 @@ TEST(Ga, DecodeRefusesBadInput) {
   const std::uint8_t good[2] = {0, 1};
   const std::uint8_t bad[2] = {0, 7};
   const double max = std::numeric_limits<double>::max();
-  EXPECT_THROW(Ga::decode(bad, 2, 0.0, 1.0), std::invalid_argument);
-  EXPECT_THROW(Ga::decode(good, 2, 1.0, 0.0), std::invalid_argument);
-  EXPECT_THROW(Ga::decode(good, 2, std::nan(""), 1.0), std::invalid_argument);
-  EXPECT_THROW(Ga::decode(good, 2, 0.0, INF), std::invalid_argument);
-  EXPECT_THROW(Ga::decode(good, 2, -max, max), std::invalid_argument);
-  EXPECT_EQ(Ga::decode(good, 2, 2.0, 2.0), 2.0);
+  EXPECT_THROW(Ga::decode(bad, 2, 0.0, 1.0, true), std::invalid_argument);
+  EXPECT_THROW(Ga::decode(good, 2, 1.0, 0.0, true), std::invalid_argument);
+  EXPECT_THROW(Ga::decode(good, 2, std::nan(""), 1.0, true), std::invalid_argument);
+  EXPECT_THROW(Ga::decode(good, 2, 0.0, INF, true), std::invalid_argument);
+  EXPECT_THROW(Ga::decode(good, 2, -max, max, true), std::invalid_argument);
+  EXPECT_EQ(Ga::decode(good, 2, 2.0, 2.0, true), 2.0);
 }
