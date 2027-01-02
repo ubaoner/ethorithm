@@ -1795,6 +1795,20 @@ def test_ctrl_c_stops_the_exact_solver_in_its_first_node():
     assert result.stdout == "stopped\n"
 
 
+def test_exact_time_limit_stops_the_first_node():
+    problem = ethorithm.random_tour(2000, 1)
+    # The first node of this map takes more than ten times the limit. Without time for any node, the answer is the
+    # starting tour.
+    start = ethorithm.solve_exact(problem, 0)
+    before = time.monotonic()
+    result = ethorithm.solve_exact(problem, 0.5)
+    assert time.monotonic() - before < 5
+    assert not result.proven
+    assert sorted(result.tour) == list(range(2000))
+    assert list(result.tour) == list(start.tour)
+    assert result.length == start.length
+
+
 @pytest.mark.skipif(not hasattr(signal, "setitimer"), reason="needs a signal timer")
 def test_signals_arrive_when_the_objective_is_not_python_code():
     result = run_script("""

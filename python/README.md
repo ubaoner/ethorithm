@@ -46,7 +46,7 @@ ants: 45.06  optimum: 44.75  proven: True
 
 `best_position` is the tour, as stop indices. For your own map, use `GraphProblem(points)` with an array of shape `(n, 2)`. Add `costs`, of shape `(n, n)`, if the way from `i` to `j` is not a straight line. `load_tsplib(path)` reads a TSPLIB file.
 
-`solve_exact` needs symmetric costs. Its result has the fields `tour`, `length` and `proven`. It stops after about `max_seconds` (default 10) and then returns the best tour it has, with `proven` False. On maps with a thousand stops or more, it can take longer than that.
+`solve_exact` needs symmetric costs. Its result has the fields `tour`, `length` and `proven`. It stops after about `max_seconds` (default 10) and then returns the best tour it has, with `proven` False. The limit also ends the first node of the search, by far the slowest. It does not cut short the work on the starting tour or a later node, so a map with thousands of stops can take somewhat longer than the limit.
 
 ## Minimise your own function
 

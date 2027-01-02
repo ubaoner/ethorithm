@@ -114,12 +114,13 @@ class Unlocked {
 };
 
 // Calls `work`, a library call with checkpoints, without the interpreter lock, but takes it back every SLICE to let
-// Python see Ctrl-C.
-template <class Work>
-void run_unlocked(const Work& work) {
+// Python see Ctrl-C. `check` is called at every checkpoint, without the lock; it may end the call by throwing.
+template <class Work, class Check>
+void run_unlocked(const Work& work, const Check& check) {
   std::optional<Unlocked> unlocked;
   auto last = Clock::now();
   const et::detail::AtCheckpoints at([&] {
+    check();
     if (Clock::now() - last < SLICE) return;
     unlocked.reset();
     check_signals();
@@ -128,6 +129,11 @@ void run_unlocked(const Work& work) {
   });
   unlocked.emplace();
   work();
+}
+
+template <class Work>
+void run_unlocked(const Work& work) {
+  run_unlocked(work, [] {});
 }
 
 // ---- Arguments ----
@@ -974,6 +980,9 @@ auto method(Result (T::*call)(Args...) const) {
 
 // ---- Exact solver ----
 
+// The time limit of solve_exact ran out in the middle of its first node.
+struct OutOfTime {};
+
 // Returns (tour, length, proven).
 py::tuple solve_exact(py::handle problem, py::handle max_seconds) {
   const et::GraphProblem& map = as<et::GraphProblem>(problem, "problem");
@@ -991,9 +1000,20 @@ py::tuple solve_exact(py::handle problem, py::handle max_seconds) {
   });
   // The time per node grows with the map, so the slices start small and grow only while they are quick.
   std::size_t nodes = 1;
+  bool first = true;
   while (!solver->done() && elapsed() < seconds) {
     const auto slice_start = Clock::now();
-    run_unlocked([&] { solver->run(nodes); });
+    // The first node is far slower than the others, so the time limit ends it in the middle. The solver cannot go on
+    // after that, but it still has the starting tour.
+    try {
+      run_unlocked([&] { solver->run(nodes); },
+                   [&] {
+                     if (first && elapsed() >= seconds) throw OutOfTime{};
+                   });
+    } catch (const OutOfTime&) {
+      break;
+    }
+    first = false;
     check_signals();
     if (Clock::now() - slice_start < SLICE) nodes = std::min(nodes * 2, MAX_SLICE_NODES);
     else nodes = std::max<std::size_t>(nodes / 2, 1);
