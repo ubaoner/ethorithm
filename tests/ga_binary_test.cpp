@@ -46,17 +46,79 @@ class SnapshotRecorder : public Observer {
 
 // Whole-number scores and exact random draws: no rounding anywhere, so these hold on every platform.
 TEST(GaBinary, ResultsArePinned) {
-  struct Golden { Seed seed; double start; double best; std::uint64_t hash; };
-  const Golden golden[] = {{1, -93.0, -102.0, 2360837076143968954ull},
-                           {2, -97.0, -100.0, 12133266022840831885ull},
-                           {4, -91.0, -99.0, 15386238034256276468ull}};
+  struct Golden { bool old; Seed seed; double start; double best; std::uint64_t hash; };
+  // The old rows, with mutation_rate 0.05, are the results of v0.10.0 with its default parameters.
+  const Golden golden[] = {{true, 1, -93.0, -102.0, 2360837076143968954ull},
+                           {true, 2, -97.0, -100.0, 12133266022840831885ull},
+                           {true, 4, -91.0, -99.0, 15386238034256276468ull},
+                           {false, 1, -93.0, -102.0, 1838160250286867497ull},
+                           {false, 2, -97.0, -100.0, 15792765574319207757ull},
+                           {false, 4, -91.0, -102.0, 754083729911607047ull}};
   for (const Golden& g : golden) {
+    SCOPED_TRACE(testing::Message() << (g.old ? "mutation_rate 0.05" : "default") << " seed " << g.seed);
     GaBinary ga;
-    ga.initialize(van(), {}, g.seed);
+    ga.initialize(van(), g.old ? Params().set("mutation_rate", 0.05) : Params(), g.seed);
     EXPECT_EQ(ga.best().fitness, g.start);
     for (int i = 0; i < 100; ++i) ga.step();
-    EXPECT_EQ(ga.best().fitness, g.best) << "seed " << g.seed;
-    EXPECT_EQ(ethorithm_test::breeding_hash(ga.population()), g.hash) << "seed " << g.seed;
+    EXPECT_EQ(ga.best().fitness, g.best);
+    EXPECT_EQ(ethorithm_test::breeding_hash(ga.population()), g.hash);
+  }
+}
+
+TEST(GaBinary, DefaultMutationRateIsOneOverChoices) {
+  const auto hash = [](const Params& params) {
+    GaBinary ga;
+    ga.initialize(van(), params, 7);
+    for (int i = 0; i < 50; ++i) ga.step();
+    return ethorithm_test::breeding_hash(ga.population());
+  };
+  EXPECT_EQ(hash({}), hash(Params().set("mutation_rate", 1.0 / 12)));
+  EXPECT_EQ(hash({}), hash(Params().set("mutation_rate", -1)));
+  EXPECT_NE(hash({}), hash(Params().set("mutation_rate", 0.05)));
+}
+
+// 0 is a rate like any other, so it cannot stand for "automatic".
+TEST(GaBinary, MutationRateZeroFlipsNothing) {
+  GaBinary ga;
+  ga.initialize(van(), Params().set("mutation_rate", 0), 1);
+  for (int i = 0; i < 20; ++i) {
+    ga.step();
+    const Population pop = ga.population();
+    for (double flipped : pop.channel("mutated_bits")->data) ASSERT_EQ(flipped, 0.0);
+  }
+}
+
+TEST(GaBinary, RefusesOtherNegativeMutationRates) {
+  for (double rate : {-0.5, -0.05, -1e-300}) {
+    GaBinary ga;
+    try {
+      ga.initialize(van(), Params().set("mutation_rate", rate), 1);
+      FAIL() << "mutation_rate " << rate << " was accepted";
+    } catch (const std::invalid_argument& e) {
+      EXPECT_EQ(std::string(e.what()).rfind("mutation_rate", 0), 0u) << e.what();
+    }
+    EXPECT_FALSE(ga.initialized());
+  }
+}
+
+// A fixed rate of 0.05 flips 10 of 200 choices in every child, which destroys good answers as fast as it finds them.
+TEST(GaBinary, DefaultMutationRateSuitsManyChoices) {
+  const std::size_t n = 200;
+  const BinaryProblem match("match the hidden bits", n, [](const BinaryProblem::Choices& x) {
+    double wrong = 0.0;
+    for (std::size_t i = 0; i < x.size(); ++i) wrong += (x[i] != 0) != (i * i % 7 < 3) ? 1.0 : 0.0;
+    return wrong;
+  });
+  for (Seed seed = 1; seed <= 5; ++seed) {
+    GaBinary fixed, automatic;
+    fixed.initialize(match, Params().set("mutation_rate", 0.05), seed);
+    automatic.initialize(match, {}, seed);
+    for (int i = 0; i < 1000; ++i) {
+      fixed.step();
+      automatic.step();
+    }
+    EXPECT_EQ(automatic.best().fitness, 0.0) << "seed " << seed;
+    EXPECT_GT(fixed.best().fitness, 5.0) << "seed " << seed;
   }
 }
 

@@ -284,9 +284,9 @@ TEST(GaBinaryBreed, BestCountsTheChildren) {
 
 // Whole-number scores and exact random draws, as in GaBinary.ResultsArePinned.
 TEST(GaBinaryBreed, ResultsArePinned) {
-  const auto run = [](Seed seed) {
+  const auto run = [](const Params& params, Seed seed) {
     GaBinary ga;
-    ga.initialize(van(), {}, seed);
+    ga.initialize(van(), params, seed);
     for (std::size_t round = 0; round < 20; ++round) {
       ga.breed_from({round, 39 - round, 5}, round % 2 == 0, {{1, 2, round % 12}});
       ga.step();
@@ -294,8 +294,12 @@ TEST(GaBinaryBreed, ResultsArePinned) {
     EXPECT_EQ(ga.iteration(), 40u);
     return ethorithm_test::breeding_hash(ga.population());
   };
-  EXPECT_EQ(run(1), 17196124904892965772ull);
-  EXPECT_EQ(run(2), 6150432997800875668ull);
+  // The results of v0.10.0, whose default mutation_rate was 0.05.
+  const Params old = Params().set("mutation_rate", 0.05);
+  EXPECT_EQ(run(old, 1), 17196124904892965772ull);
+  EXPECT_EQ(run(old, 2), 6150432997800875668ull);
+  EXPECT_EQ(run({}, 1), 8041601994543612080ull);
+  EXPECT_EQ(run({}, 2), 16110711316924059241ull);
 }
 
 TEST(GaBinaryBreed, StepContinuesFromTheNewPopulation) {

@@ -24,8 +24,8 @@ ParamSchema GaBinary::schema() const {
       {"population_size", ParamType::Integer, 2, 1000, 40, "Number of individuals in the population."},
       {"crossover_rate", ParamType::Real, 0.0, 1.0, 0.9,
        "Chance that a child mixes the bits of two parents instead of copying the first."},
-      {"mutation_rate", ParamType::Real, 0.0, 1.0, 0.05,
-       "Chance that each choice of a child flips. About 1 / number of choices is a good start."},
+      {"mutation_rate", ParamType::Real, -1.0, 1.0, detail::BitBreeding::AUTOMATIC,
+       "Chance that each choice of a child flips, from 0 to 1. -1: automatic, 1 / number of choices."},
       {"tournament_size", ParamType::Integer, 2, 10, 3,
        "Individuals drawn for each tournament; the best of them becomes a parent."},
       {"elitism", ParamType::Integer, 0, 10, 1,
@@ -70,7 +70,7 @@ double GaBinary::evaluate(const std::uint8_t* chromosome, BinaryProblem::Choices
 }
 
 void GaBinary::do_initialize(const ResolvedParams& params) {
-  breeding_.initialize(params, problem().size(), rng());
+  breeding_.initialize(params, problem().size(), 1.0, rng());
   best_ = Solution{};
   BinaryProblem::Choices x;
   for (std::size_t i = 0; i < breeding_.count(); ++i) {

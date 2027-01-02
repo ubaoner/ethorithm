@@ -178,7 +178,7 @@ score 9, offers [1 3 5]
 
 Lower is better, so to maximise something, return its negative. A NaN score counts as infinity. A problem has 1 to `BinaryProblem::MAX_SIZE` (10,000) choices.
 
-`ga_binary` has the parameters of `ga` without `bits_per_dimension`. Its `mutation_rate` is the chance that each choice of a child flips; about 1 / number of choices is a good start, and the default, 0.05, fits 20 choices.
+`ga_binary` has the parameters of `ga` without `bits_per_dimension`. Its `mutation_rate` is the chance that each choice of a child flips. The default, -1, means automatic: 1 / number of choices, so one flip per child on average. A value from 0 to 1 sets a fixed chance, and 0 turns mutation off. No fixed number suits every size: 0.05 flips one of 20 choices, but ten of 200, and then good answers are destroyed as fast as they are found.
 
 ### Choose the parents yourself
 
@@ -232,7 +232,7 @@ In Python, both are methods of the optimizer: `ga.breed_from([5, 12, 4], keep_pi
 | `Overweight::Worthless` (default; `"worthless"` in Python) | 1, however heavy; an empty van costs 0 |
 | `Overweight::PenaltyPerUnit` (`"penalty"`) | `penalty` * (weight - limit) - value |
 
-Under `worthless`, all overweight loads look alike. With a tight limit, most loads are overweight and the search has little to learn from. Use the penalty rule there: a load that is closer to fitting costs less. From [the benchmark](benchmarks.md#yesno-problems), with 200 generations, a `mutation_rate` of 1 / number of parcels and the limit at 5% of the total weight, out of 100 runs each:
+Under `worthless`, all overweight loads look alike. With a tight limit, most loads are overweight and the search has little to learn from. Use the penalty rule there: a load that is closer to fitting costs less. From [the benchmark](benchmarks.md#yesno-problems), with 200 generations, default parameters and the limit at 5% of the total weight, out of 100 runs each:
 
 | Parcels | Rule | Reached the best | Found a legal load |
 |---:|---|---:|---:|

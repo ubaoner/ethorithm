@@ -22,6 +22,9 @@ struct HandMadeChild {
 // every other agent is replaced by one child of two tournament winners: single-point crossover, then bit flips. A
 // NaN score counts as +infinity.
 //
+// By default every choice of a child flips with a chance of 1 / number of choices, so one flip per child on average.
+// The parameter mutation_rate sets a fixed chance instead; its default, -1, stands for the automatic one.
+//
 // An elite keeps its row and equally good agents are ranked by row, as in Ga.
 //
 // population() has one dimension per choice, and an agent's position is its chromosome as 0.0 and 1.0. It always

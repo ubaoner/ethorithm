@@ -98,7 +98,7 @@ The counts are the same on every run of the same build. The run time at the end 
 - **Vans:** for s = 1 to 5, each parcel weighs 1 to 30 and is worth 1 to 50, drawn from `Rng(s)`.
 - **Limit:** that share of the weight of all parcels, rounded down.
 - **Rule:** what a load over the limit costs, `worthless` or `penalty` with its default penalty; see [the guide](guide.md#pack-the-van).
-- **Parameters:** `mutation_rate` is 1 / number of parcels, so 0.05 for 20 and 0.02 for 50. All others are the defaults.
+- **Parameters:** `mutation_rate` is 1 / number of parcels, so 0.05 for 20 and 0.02 for 50. Since the version after 0.10.0 that is also the default. All others are the defaults.
 - **Reached the best:** runs whose best load is worth as much as the proven best.
 - **Found a legal load:** runs whose best load at the end fits in the van.
 - **Median generation:** of the runs that reached the best, the generation in which they first did. For an even number of runs, it is the average of the two in the middle.
