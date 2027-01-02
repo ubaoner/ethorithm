@@ -30,6 +30,7 @@
 - **Results change:** `ga` does the same with 3 / number of bits, where an individual has dimensions * `bits_per_dimension` bits. The old default, 0.01, was too low for few dimensions. For the old rate, set `mutation_rate` to 0.01.
 - **Results change, breaking:** the bits of `ga` are a Gray code, in which neighbouring numbers differ in one bit. In plain binary they can differ in many, such as 0111 and 1000, and a population on the wrong side of such a step could stay beside the minimum for good. The channel `chromosome` holds the Gray code, and the new parameter `gray_code` set to 0 brings plain binary back. For all the old results of `ga`, set `gray_code` to 0 and `mutation_rate` to 0.01.
 - **Breaking:** `Ga::decode` needs a fifth argument, `gray_code`: true for the bits of a run with default parameters, false for plain binary numbers, as before. Without it, old code would still compile and read the new bits wrongly.
+- **Results change:** `aco` gives the same tours whether a map is in kilometres or in metres. Every trail started at 1, whatever the size of the map, so on maps in metres the first trails of the ants hardly counted, and on enormous ones they never did. The default of `initial_pheromone` is now 0, which means automatic: `ant_count` / length of a nearest-neighbour tour. Evaporation then stops at 1e-12 of that start, not at 1e-12. Values from 0.001 to 10 still set a fixed start and give the same results as before. For the old default results, set `initial_pheromone` to 1.
 
 ## 0.10.0
 

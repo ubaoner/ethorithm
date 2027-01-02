@@ -1,13 +1,18 @@
 #include "ethorithm/algorithms/aco.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <stdexcept>
 
 #include "detail/ant_walk.hpp"
+#include "detail/tour_search.hpp"
 
 namespace ethorithm {
 
 namespace {
+constexpr double AUTOMATIC = 0.0;  // initial_pheromone; no trail can start at 0
+constexpr double SMALLEST_START = 0.001;
+// Evaporation stops here, so that no trail dies out. With an automatic start it is a share of that start.
 constexpr double MIN_PHEROMONE = 1e-12;
 }  // namespace
 
@@ -22,8 +27,9 @@ ParamSchema Aco::schema() const {
        "Fraction of pheromone that evaporates from every edge each iteration."},
       {"deposit", ParamType::Real, 0.01, 1000.0, 1.0,
        "Pheromone strength each ant lays, divided by the length of its tour."},
-      {"initial_pheromone", ParamType::Real, 0.001, 10.0, 1.0,
-       "Pheromone level on every edge before the first iteration."},
+      {"initial_pheromone", ParamType::Real, AUTOMATIC, 10.0, AUTOMATIC,
+       "Pheromone level on every edge before the first iteration, from 0.001 to 10. 0: automatic, ant_count / length "
+       "of a nearest-neighbour tour, so that the unit of the map does not matter."},
       {"local_search", ParamType::Integer, 0, 1, 0,
        "1: polish each ant's tour with 2-opt + Or-opt before it deposits."},
       {"neighbour_count", ParamType::Integer, 0, 50, 0,
@@ -53,10 +59,22 @@ Solution Aco::best() const {
 }
 
 void Aco::do_initialize(const ResolvedParams& params) {
+  double start = params.real("initial_pheromone");
+  if (start != AUTOMATIC && start < SMALLEST_START)
+    throw std::invalid_argument("initial_pheromone: must be from 0.001 to 10, or 0 for automatic");
   initialize_ants(params);
   evaporation_ = params.real("evaporation");
   deposit_ = params.real("deposit");
-  pheromone_.assign(n_ * n_, params.real("initial_pheromone"));
+  min_pheromone_ = MIN_PHEROMONE;
+  if (start == AUTOMATIC) {
+    // This tour only sets the scale of the trails: it is neither an evaluation nor best().
+    const auto& p = problem();
+    const double length = p.tour_length(detail::nearest_neighbour(detail::costs_of(p), 0));
+    // A length that overflows says nothing about the scale.
+    start = std::isfinite(length) ? static_cast<double>(ants_) / std::max(length, detail::MIN_COST) : 1.0;
+    min_pheromone_ = MIN_PHEROMONE * start;
+  }
+  pheromone_.assign(n_ * n_, start);
 }
 
 void Aco::do_step() {
@@ -67,7 +85,7 @@ void Aco::do_step() {
   }
 
   announce("evaporate");
-  for (double& t : pheromone_) t = std::max((1.0 - evaporation_) * t, MIN_PHEROMONE);
+  for (double& t : pheromone_) t = std::max((1.0 - evaporation_) * t, min_pheromone_);
 
   announce("deposit");
   for (std::size_t a = 0; a < ants_; ++a) {

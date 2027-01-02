@@ -64,7 +64,7 @@ def test_readme_example_matches_cpp():
     ants.step(100)
     exact = ethorithm.solve_exact(problem)
     if README_PLATFORM:
-        assert ants.best_fitness == pytest.approx(45.0631, abs=1e-3)
+        assert ants.best_fitness == pytest.approx(45.0250, abs=1e-3)
     assert exact.length - 1e-9 <= ants.best_fitness < 1.2 * exact.length
     assert exact.length == pytest.approx(44.7519, abs=1e-3)
     assert exact.proven is True
@@ -260,6 +260,23 @@ def test_bits_of_ga_are_a_gray_code_unless_told_otherwise(gray):
     numbers = bits @ (2 ** np.arange(15, -1, -1))
     expected = problem.lower + (problem.upper - problem.lower) * numbers / (2**16 - 1)
     np.testing.assert_allclose(population["positions"], expected, rtol=1e-12, atol=1e-12)
+
+
+def test_aco_gives_the_same_tours_in_every_unit():
+    spec = next(p for p in ethorithm.make("aco").schema() if p["name"] == "initial_pheromone")
+    assert (spec["min"], spec["max"], spec["default"]) == (0, 10, 0)
+    assert "automatic" in spec["description"]
+    points = np.array(ethorithm.random_tour(20, 1).points)
+    kilometres, metres = ethorithm.make("aco"), ethorithm.make("aco")
+    kilometres.initialize(ethorithm.GraphProblem(points), 1)
+    metres.initialize(ethorithm.GraphProblem(1000 * points), 1)
+    for _ in range(10):
+        kilometres.step()
+        metres.step()
+        tours = [ants.population()["channels"]["tour"] for ants in (kilometres, metres)]
+        np.testing.assert_array_equal(*tours)
+    with pytest.raises(ValueError, match="initial_pheromone"):
+        ready("aco", initial_pheromone=0.0001)
 
 
 def test_make_checks_its_id():

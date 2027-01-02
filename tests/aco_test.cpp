@@ -4,10 +4,13 @@
 #include <cmath>
 #include <cstddef>
 #include <limits>
+#include <stdexcept>
+#include <string>
 #include <string_view>
 #include <vector>
 
 #include "ethorithm/algorithms/aco.hpp"
+#include "ethorithm/heuristics/tsp_heuristics.hpp"
 #include "ethorithm/observer.hpp"
 #include "ethorithm/problems/tsp.hpp"
 
@@ -209,4 +212,87 @@ TEST(Aco, ExtremeWeightsFallBackToUniform) {
   aco.initialize(GraphProblem::from_points("same", {{0, 0}, {0, 0}, {0, 0}, {0, 0}}), p, 1);
   for (int i = 0; i < 20; ++i) aco.step();
   EXPECT_TRUE(std::isfinite(aco.best().fitness));
+}
+
+TEST(Aco, TrailsStartFromANearestNeighbourTour) {
+  const GraphProblem g = tsp::random(12, 6);
+  const double length = g.tour_length(heuristics::nearest_neighbour(g));
+  const auto start = [&g](const Params& params) {
+    Aco aco;
+    aco.initialize(g, params, 1);
+    EXPECT_EQ(aco.evaluations(), 0u);
+    EXPECT_TRUE(aco.best().position.empty());
+    const Population pop = aco.population();
+    const auto& trails = pop.channel("pheromone")->data;
+    for (double t : trails) EXPECT_EQ(t, trails[0]);
+    return trails[0];
+  };
+  EXPECT_DOUBLE_EQ(start({}), 20.0 / length);
+  EXPECT_DOUBLE_EQ(start(Params().set("initial_pheromone", 0)), 20.0 / length);
+  EXPECT_DOUBLE_EQ(start(Params().set("ant_count", 7)), 7.0 / length);
+  for (double fixed : {0.001, 1.0, 10.0}) EXPECT_EQ(start(Params().set("initial_pheromone", fixed)), fixed);
+}
+
+TEST(Aco, RefusesStartsBetweenAutomaticAndTheSmallest) {
+  Aco aco;
+  for (double start : {1e-300, 0.0005}) {
+    try {
+      aco.initialize(tsp::circle(6, 1.0), Params().set("initial_pheromone", start), 1);
+      FAIL() << "initial_pheromone " << start << " was accepted";
+    } catch (const std::invalid_argument& e) {
+      EXPECT_EQ(std::string(e.what()).rfind("initial_pheromone", 0), 0u) << e.what();
+    }
+  }
+}
+
+// Only the scale of the trails may depend on the unit: the ants must walk the same way, in every round.
+TEST(Aco, TheUnitOfTheMapDoesNotMatter) {
+  const GraphProblem kilometres = tsp::random(50, 1);
+  Aco reference;
+  for (const double scale : {0.001, 1000.0, 1e12}) {
+    SCOPED_TRACE(testing::Message() << "scale " << scale);
+    std::vector<Point2> points = kilometres.points();
+    for (Point2& p : points) p = {p.x * scale, p.y * scale};
+    Aco scaled;
+    reference.initialize(kilometres, {}, 1);
+    scaled.initialize(GraphProblem::from_points("scaled", points), {}, 1);
+    for (int round = 1; round <= 200; ++round) {
+      reference.step();
+      scaled.step();
+      const Population a = reference.population(), b = scaled.population();
+      ASSERT_EQ(a.channel("tour")->data, b.channel("tour")->data) << "round " << round;
+      ASSERT_NEAR(scaled.best().fitness / scale, reference.best().fitness, 1e-9) << "round " << round;
+    }
+  }
+}
+
+// The floor keeps its distance from an automatic start: at a fixed 1e-12 the trails of an enormous map would all drown
+// in it. With a fixed start everything stays as it was in v0.10.0, the floor too.
+TEST(Aco, EvaporationStopsAtAShareOfTheAutomaticStart) {
+  const auto lowest_share = [](const GraphProblem& g, const Params& params) {
+    Aco aco;
+    aco.initialize(g, params, 1);
+    const double start = aco.population().channels[1].data[0];
+    for (int i = 0; i < 100; ++i) aco.step();
+    const Population pop = aco.population();
+    EXPECT_EQ(pop.channels[1].name, "pheromone");
+    const auto& trails = pop.channels[1].data;
+    return *std::min_element(trails.begin(), trails.end()) / start;
+  };
+  EXPECT_DOUBLE_EQ(lowest_share(tsp::random(30, 1), {}), 1e-12);
+  EXPECT_DOUBLE_EQ(lowest_share(tsp::random(30, 1, 1e13, 1e13), {}), 1e-12);
+  EXPECT_DOUBLE_EQ(lowest_share(tsp::random(30, 1), Params().set("initial_pheromone", 1)), 1e-12);
+  EXPECT_DOUBLE_EQ(lowest_share(tsp::random(30, 1), Params().set("initial_pheromone", 0.001)), 1e-9);
+}
+
+// The nearest-neighbour tour from stop 0 is 0, 1, 2, with two enormous legs: its length overflows.
+TEST(Aco, StartsAtOneWhenTheFirstTourOverflows) {
+  const double huge = std::numeric_limits<double>::max();
+  const GraphProblem g("dead end", {{0, 0}, {1, 0}, {1, 1}}, {0, 1, 2, 2, 0, huge, huge, 1, 0});
+  ASSERT_EQ(g.tour_length({0, 1, 2}), std::numeric_limits<double>::infinity());
+  Aco aco;
+  aco.initialize(g, {}, 1);
+  EXPECT_EQ(aco.population().channels[1].data, std::vector<double>(9, 1.0));
+  for (int i = 0; i < 20; ++i) aco.step();
+  EXPECT_EQ(aco.best().fitness, 5.0);
 }

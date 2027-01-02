@@ -41,6 +41,14 @@ int main() {
 
 Invalid parameters throw `std::invalid_argument` naming the offending field; calling `step()` before `initialize()` throws `std::logic_error`.
 
+## Which algorithm, which settings
+
+- **Tours:** switch on the polish. `local_search` 1 with a short neighbour list, such as `neighbour_count` 10, is what makes `aco` and `mmas` good on larger maps; [the benchmark](benchmarks.md) shows how much. Without it, prefer `mmas`. If many stops lie close together in groups, [choose the count with care](#baselines-bounds-and-exact-solvers).
+- **Units:** `aco` and `mmas` give the same tours whether a map is in kilometres or in metres, up to rounding. For `aco` that holds for the default `initial_pheromone`, 0, which means automatic: `ant_count` / length of a nearest-neighbour tour. A value from 0.001 to 10 sets a fixed start.
+- **Placing stations:** use `abc`. `pso` often finds the same layout, but its bad runs are very bad.
+- **Functions of real numbers:** start with `abc`. In curved valleys, such as `rosenbrock`, try `pso`. `ga` is worth showing rather than choosing here: it makes good pictures of evolution, but `abc` or `pso` usually match or beat it.
+- **`pso` on landscapes with many dips:** try `cognitive` 2 and `max_velocity_fraction` 0.5. The swarm then settles later. In curved valleys these settings hurt.
+
 ## Snapshots
 
 `population()` returns a snapshot by value. Keep it in a local before calling `channel()`, because the returned pointer refers into that snapshot:

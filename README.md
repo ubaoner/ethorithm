@@ -2,7 +2,7 @@
 
 A C++17 library of nature-inspired optimisation you can look inside: step through each algorithm, see the numbers behind the swarm's and the ants' choices, and check tours against a proven optimum.
 
-![Three round trips through the same 30 stops. Nearest neighbour: length 56.27, 25.7% above the optimum. Ants after 100 rounds: length 45.06, 0.7% above. Proven optimum: length 44.75.](docs/assets/tour-comparison.svg)
+![Three round trips through the same 30 stops. Nearest neighbour: length 56.27, 25.7% above the optimum. Ants after 100 rounds: length 45.02, 0.6% above. Proven optimum: length 44.75.](docs/assets/tour-comparison.svg)
 
 This program finds the ants' tour and the proven optimum shown above:
 
@@ -25,7 +25,7 @@ int main() {
 It prints:
 
 ```text
-ants: 45.0631  proven optimum: 44.7519
+ants: 45.025  proven optimum: 44.7519
 ```
 
 ## Why this library
@@ -60,10 +60,10 @@ How much longer the tours are than the best known ones, as the mean over five ra
 
 | Stops | Nearest neighbour | `aco` | `aco` + polish | `mmas` | `mmas` + polish | References proven |
 |------:|------:|------:|------:|------:|------:|:-----:|
-| 20 | 16.95% | 0.26% | 0.00% | 0.14% | 0.00% | 5 of 5 |
-| 50 | 28.82% | 3.13% | 0.00% | 1.34% | 0.00% | 5 of 5 |
-| 100 | 27.16% | 5.74% | 0.00% | 1.54% | 0.00% | 3 of 5 |
-| 150 | 26.47% | 10.01% | 0.01% | 3.24% | 0.00% | 1 of 5 |
+| 20 | 16.95% | 0.16% | 0.00% | 0.14% | 0.00% | 5 of 5 |
+| 50 | 28.82% | 3.47% | 0.00% | 1.34% | 0.00% | 5 of 5 |
+| 100 | 27.16% | 6.11% | 0.00% | 1.54% | 0.00% | 3 of 5 |
+| 150 | 26.47% | 10.01% | 0.08% | 3.24% | 0.00% | 1 of 5 |
 
 Where a reference is not proven, a shorter tour may exist. The rounds are equal but the time is not: polishing takes longer. [docs/benchmarks.md](docs/benchmarks.md) has the times, the method and the command to run it yourself.
 
@@ -163,7 +163,7 @@ print(f"ants: {ants.best_fitness:.2f}  optimum: {exact.length:.2f}  proven: {exa
 It prints:
 
 ```text
-ants: 45.06  optimum: 44.75  proven: True
+ants: 45.02  optimum: 44.75  proven: True
 ```
 
 The van from [Pick a subset](#pick-a-subset):

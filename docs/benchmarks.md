@@ -14,30 +14,30 @@ The option is off by default. Use a Release build: the times mean nothing withou
 
 ## Results
 
-Measured on 2026-12-24 with version 0.8.0 (see the changelog) on an Intel Core i9-14900K, built with GCC 13.3.0. The ant code has not changed since. This is the program's output:
+Measured on 2026-12-24 with version 0.8.0 (see the changelog) on an Intel Core i9-14900K, built with GCC 13.3.0. The gaps of `aco`, with and without polish, were measured again on 2027-01-02, after its trails got a new start. All other gaps came out the same. The times are still those of 2026-12-24: the new start adds one nearest-neighbour tour to each run of `aco`, which takes the time in the first row of each size. Otherwise this is the program's output:
 
 5 random maps per size, 200 rounds, seed 42, one thread.
 
 | Stops | Method | Mean gap | Gap is above | Mean time |
 |------:|--------|---------:|--------------|----------:|
 | 20 | nearest neighbour | 16.95% | optimum | 0.002 ms |
-| 20 | `aco` | 0.26% | optimum | 4 ms |
+| 20 | `aco` | 0.16% | optimum | 4 ms |
 | 20 | `aco` + polish | 0.00% | optimum | 30 ms |
 | 20 | `mmas` | 0.14% | optimum | 3 ms |
 | 20 | `mmas` + polish | 0.00% | optimum | 42 ms |
 | 50 | nearest neighbour | 28.82% | optimum | 0.007 ms |
-| 50 | `aco` | 3.13% | optimum | 25 ms |
+| 50 | `aco` | 3.47% | optimum | 25 ms |
 | 50 | `aco` + polish | 0.00% | optimum | 189 ms |
 | 50 | `mmas` | 1.34% | optimum | 23 ms |
 | 50 | `mmas` + polish | 0.00% | optimum | 144 ms |
 | 100 | nearest neighbour | 27.16% | best known (3 of 5 proven) | 0.021 ms |
-| 100 | `aco` | 5.74% | best known (3 of 5 proven) | 77 ms |
+| 100 | `aco` | 6.11% | best known (3 of 5 proven) | 77 ms |
 | 100 | `aco` + polish | 0.00% | best known (3 of 5 proven) | 483 ms |
 | 100 | `mmas` | 1.54% | best known (3 of 5 proven) | 76 ms |
 | 100 | `mmas` + polish | 0.00% | best known (3 of 5 proven) | 380 ms |
 | 150 | nearest neighbour | 26.47% | best known (1 of 5 proven) | 0.044 ms |
 | 150 | `aco` | 10.01% | best known (1 of 5 proven) | 150 ms |
-| 150 | `aco` + polish | 0.01% | best known (1 of 5 proven) | 811 ms |
+| 150 | `aco` + polish | 0.08% | best known (1 of 5 proven) | 811 ms |
 | 150 | `mmas` | 3.24% | best known (1 of 5 proven) | 149 ms |
 | 150 | `mmas` + polish | 0.00% | best known (1 of 5 proven) | 636 ms |
 
@@ -56,7 +56,7 @@ The times vary from run to run and from machine to machine. The tours are the sa
 - **Gap:** how much longer the tour is than the reference, the shortest tour that anything found: the methods in the table, 200 restarts of `heuristics::MultiStart`, or 2 seconds of `exact::BranchAndBound` started from the best of those. The search for the reference is not part of the times.
 - **Gap is above:** `optimum` means that branch-and-bound finished on all five maps, which proves the references. A slower machine may prove fewer. `best known` means that it ran out of time on some of them, so a shorter tour may exist and the true gap may be larger. A method can also set such a reference itself, so 0.00% there does not prove its tours optimal.
 
-In this run, `mmas` came closer than `aco` at every size when neither polished. With polish both reached the reference, or came within about 0.01% of it, so the table gives no reason to prefer one for its tours. At 20 stops `mmas` + polish took longer than `aco` + polish; from 50 stops on it took less time.
+In this run, `mmas` came closer than `aco` at every size when neither polished. With polish both reached the reference, or came within about 0.1% of it, so the table gives no reason to prefer one for its tours. At 20 stops `mmas` + polish took longer than `aco` + polish; from 50 stops on it took less time.
 
 ## TSPLIB maps
 
