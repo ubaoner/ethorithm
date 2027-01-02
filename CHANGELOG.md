@@ -17,6 +17,7 @@
 - `ContinuousProblem` refuses a `known_minimizer` that is not finite.
 - Python: Ctrl-C stops `solve_exact` also during its first node, which can take minutes on maps with thousands of stops.
 - Python: `max_seconds` of `solve_exact` also ends the first node of the search. The search could run far past a short limit on large maps. A run ended there returns the starting tour, with `proven` False.
+- **Breaking:** `StopTable` no longer accepts a temporary `RoadNetwork`: such code does not compile any more. The table keeps a reference to the network, which dangled as soon as the temporary was gone. Keep the network in a variable that lives at least as long as the table.
 - `RoadNetwork::tour_problem` refuses more than 1,000,000,000 stops times nodes, before it allocates anything. It keeps that many numbers for `route`.
 - `held_karp_bound` and `BranchAndBound` are right about legs above 1e300 as long as some tour avoids them, and never put a tour that costs nothing above 0. If every tour is longer than 1e300, `BranchAndBound::run` may be the one to throw.
 - Add `signal_search_problem`, "find the phone": where on a map is the signal of a transmitter strongest? `signal_loss_db` is the loss between two places, from the distance and the ground in between, in a simplified model. `signal_field` gives it on an even grid, to draw the map.

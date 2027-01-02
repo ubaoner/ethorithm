@@ -7,6 +7,8 @@
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 #include "ethorithm/problems/road_network.hpp"
@@ -14,6 +16,15 @@
 #include "support/failing_allocation.hpp"
 
 using namespace ethorithm;
+
+// The table keeps a reference to its network, so a temporary one, which would be gone at once, must not compile.
+template <class Network>
+constexpr bool can_hold = std::is_constructible_v<StopTable, Network, std::vector<std::size_t>>;
+static_assert(can_hold<RoadNetwork&>);
+static_assert(can_hold<const RoadNetwork&>);
+static_assert(!can_hold<RoadNetwork>);
+static_assert(!can_hold<RoadNetwork&&>);
+static_assert(!can_hold<const RoadNetwork>);
 
 namespace {
 
