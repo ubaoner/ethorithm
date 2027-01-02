@@ -15,6 +15,8 @@ ParamSchema Ga::schema() const {
       {"population_size", ParamType::Integer, 2, 1000, 40, "Number of individuals in the population."},
       {"bits_per_dimension", ParamType::Integer, 4, 32, 16,
        "Bits that encode each coordinate. More bits give a finer grid of positions."},
+      {"gray_code", ParamType::Integer, 0, 1, 1,
+       "1: the bits are a Gray code, where neighbouring positions differ in one bit. 0: a plain binary number."},
       {"crossover_rate", ParamType::Real, 0.0, 1.0, 0.9,
        "Chance that a child mixes the bits of two parents instead of copying the first."},
       {"mutation_rate", ParamType::Real, -1.0, 1.0, detail::BitBreeding::AUTOMATIC,
@@ -51,9 +53,10 @@ Solution Ga::best() const {
 namespace {
 
 // Ga::decode without its checks.
-double decode_bits(const std::uint8_t* bits, std::size_t count, double lo, double hi) {
+double decode_bits(const std::uint8_t* bits, std::size_t count, double lo, double hi, bool gray_code) {
   std::uint64_t value = 0;
-  for (std::size_t b = 0; b < count; ++b) value = value << 1 | bits[b];
+  // A Gray bit says whether the plain bit differs from the one before it, which is the last of `value`.
+  for (std::size_t b = 0; b < count; ++b) value = value << 1 | (gray_code ? bits[b] ^ (value & 1) : bits[b]);
   const std::uint64_t max = (std::uint64_t{1} << count) - 1;
   if (value == max) return hi;  // lo + (hi - lo) can round to a neighbour of hi
   const double fraction = static_cast<double>(value) / static_cast<double>(max);
@@ -62,20 +65,20 @@ double decode_bits(const std::uint8_t* bits, std::size_t count, double lo, doubl
 
 }  // namespace
 
-double Ga::decode(const std::uint8_t* bits, std::size_t count, double lo, double hi) {
+double Ga::decode(const std::uint8_t* bits, std::size_t count, double lo, double hi, bool gray_code) {
   if (count < 1 || count > 32) throw std::invalid_argument("count: must be between 1 and 32 bits");
   for (std::size_t b = 0; b < count; ++b) {
     if (bits[b] > 1) throw std::invalid_argument("bits: must each be 0 or 1");
   }
   // Written so that NaN is refused too.
   if (!(lo <= hi) || !std::isfinite(hi - lo)) throw std::invalid_argument("lo: must not be above hi, with a finite range");
-  return decode_bits(bits, count, lo, hi);
+  return decode_bits(bits, count, lo, hi, gray_code);
 }
 
 double Ga::evaluate(const std::uint8_t* chromosome, std::vector<double>& x) {
   const auto& p = problem();
   for (std::size_t d = 0; d < dims_; ++d) {
-    x[d] = decode_bits(chromosome + d * bits_, bits_, p.lower()[d], p.upper()[d]);
+    x[d] = decode_bits(chromosome + d * bits_, bits_, p.lower()[d], p.upper()[d], gray_code_);
   }
   double fitness = p.evaluate(x);
   // NaN compares false with everything, so it would break the sort for elites and could win tournaments.
@@ -87,6 +90,7 @@ double Ga::evaluate(const std::uint8_t* chromosome, std::vector<double>& x) {
 
 void Ga::do_initialize(const ResolvedParams& params) {
   bits_ = params.integer("bits_per_dimension");
+  gray_code_ = params.integer("gray_code") == 1;
   dims_ = problem().dimensions();
   const std::size_t agents = params.integer("population_size");
   detail::check_table("population_size * dimensions", {agents, dims_}, detail::MAX_COORDINATES);

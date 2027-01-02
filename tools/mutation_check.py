@@ -30,6 +30,7 @@ MMAS = "src/algorithms/mmas.cpp"
 PSO = "src/algorithms/pso.cpp"
 BREEDING = "src/detail/bit_breeding.cpp"
 ABC = "src/algorithms/abc.cpp"
+GA = "src/algorithms/ga.cpp"
 GA_BINARY = "src/algorithms/ga_binary.cpp"
 PLACEMENT_HEURISTICS = "src/heuristics/placement_heuristics.cpp"
 SIGNAL = "src/problems/signal_search.cpp"
@@ -66,6 +67,8 @@ ALTERATIONS = (
      "std::copy(second + cut, second + bits_, child + cut);", "std::copy(first + cut, first + bits_, child + cut);"),
     ("ga elites are the worst", BREEDING,
      "next_roles_[order[k]] = ELITE;", "next_roles_[order[count_ - 1 - k]] = ELITE;"),
+    ("ga reads its Gray code as plain binary", GA,
+     "(gray_code ? bits[b] ^ (value & 1) : bits[b])", "(gray_code && count == 0 ? 0 : bits[b])"),
     ("ga_binary lets NaN through", GA_BINARY,
      "if (std::isnan(fitness)) fitness =", "if (false) fitness ="),
     ("ga_binary keeps the worst as best", GA_BINARY,
