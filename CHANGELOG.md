@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.11.0
 
 - Fix: `held_karp_bound` and `BranchAndBound` could claim too much on maps with legs priced to be avoided (from about 1e13 on maps of ordinary size), or with a huge `upper_bound`: a bound above the shortest tour, and a tour "proven" to be the shortest that was not. Rounding errors grew with the penalties; now the penalties stay small enough. On such maps the proof also needs far fewer nodes. Results on other maps are unchanged.
 - `held_karp_bound` and `BranchAndBound` refuse costs so large that every tour is longer than 1e300. Sums overflowed, and the result was infinite.

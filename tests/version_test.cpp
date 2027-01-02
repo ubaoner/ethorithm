@@ -4,5 +4,5 @@
 
 TEST(Version, MatchesRelease)
 {
-  EXPECT_STREQ(ethorithm::VERSION, "0.10.0");
+  EXPECT_STREQ(ethorithm::VERSION, "0.11.0");
 }
