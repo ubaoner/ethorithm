@@ -91,7 +91,7 @@ void Ga::do_initialize(const ResolvedParams& params) {
   detail::check_table("population_size * dimensions", {agents, dims_}, detail::MAX_COORDINATES);
   detail::check_table("population_size * dimensions * bits_per_dimension", {agents, dims_, bits_},
                       detail::MAX_CHROMOSOME_BITS);
-  breeding_.initialize(params, dims_ * bits_, rng());
+  breeding_.initialize(params, dims_ * bits_, 3.0, rng());
   const std::size_t count = breeding_.count();
 
   positions_.assign(count * dims_, 0.0);

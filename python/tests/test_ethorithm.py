@@ -214,6 +214,24 @@ def test_algorithms_and_schema():
     assert all(set(p) == {"name", "type", "min", "max", "default", "description"} for p in schema.values())
 
 
+def test_mutation_rate_of_ga_binary_is_automatic_by_default():
+    spec = next(p for p in ethorithm.make("ga_binary").schema() if p["name"] == "mutation_rate")
+    assert (spec["min"], spec["max"], spec["default"]) == (-1, 1, -1)
+    assert "automatic" in spec["description"]
+
+    def bits(**params):
+        optimizer = ready("ga_binary", **params)
+        n = optimizer.population()["positions"].shape[1]
+        optimizer.step(20)
+        return n, optimizer.population()["positions"]
+
+    n, automatic = bits()
+    np.testing.assert_array_equal(automatic, bits(mutation_rate=1 / n)[1])
+    np.testing.assert_array_equal(automatic, bits(mutation_rate=-1)[1])
+    with pytest.raises(ValueError, match="mutation_rate"):
+        bits(mutation_rate=-0.5)
+
+
 def test_make_checks_its_id():
     with pytest.raises(ValueError, match="nope"):
         ethorithm.make("nope")

@@ -20,10 +20,13 @@ namespace detail {
 class BitBreeding {
  public:
   static constexpr std::uint8_t ELITE = 0, OFFSPRING = 1;  // indices into role_names
+  static constexpr double AUTOMATIC = -1.0;                // mutation_rate; 0 is a rate of its own: no flips
 
-  // Reads population_size, crossover_rate, mutation_rate, tournament_size and elitism, then draws every bit.
-  // Throws std::invalid_argument("elitism: must be less than population_size") before drawing.
-  void initialize(const ResolvedParams& params, std::size_t bits, Rng& rng);
+  // Reads population_size, crossover_rate, mutation_rate, tournament_size and elitism, then draws every bit. For the
+  // mutation_rate AUTOMATIC, each bit flips with a chance of automatic_flips / bits, or 1 if that is more.
+  // Throws std::invalid_argument, starting with the parameter's name, before drawing: for a mutation_rate below 0
+  // other than AUTOMATIC, and for an elitism that is not less than population_size.
+  void initialize(const ResolvedParams& params, std::size_t bits, double automatic_flips, Rng& rng);
 
   std::size_t count() const { return count_; }
   std::size_t elitism() const { return elitism_; }

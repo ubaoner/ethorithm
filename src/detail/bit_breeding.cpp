@@ -8,11 +8,21 @@
 namespace ethorithm {
 namespace detail {
 
-void BitBreeding::initialize(const ResolvedParams& params, std::size_t bits, Rng& rng) {
+namespace {
+
+double mutation_rate(double param, double automatic_flips, std::size_t bits) {
+  if (param == BitBreeding::AUTOMATIC) return std::min(1.0, automatic_flips / static_cast<double>(bits));
+  if (param < 0.0) throw std::invalid_argument("mutation_rate: must be from 0 to 1, or -1 for automatic");
+  return param;
+}
+
+}  // namespace
+
+void BitBreeding::initialize(const ResolvedParams& params, std::size_t bits, double automatic_flips, Rng& rng) {
   count_ = params.integer("population_size");
   bits_ = bits;
   crossover_rate_ = params.real("crossover_rate");
-  mutation_rate_ = params.real("mutation_rate");
+  mutation_rate_ = mutation_rate(params.real("mutation_rate"), automatic_flips, bits);
   tournament_size_ = params.integer("tournament_size");
   elitism_ = params.integer("elitism");
   if (elitism_ >= count_) throw std::invalid_argument("elitism: must be less than population_size");

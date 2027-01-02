@@ -82,7 +82,7 @@ weights = [12, 7, 11, 8, 9, 6, 14, 3, 10, 5, 13, 4]  # kg
 values = [24, 13, 23, 15, 16, 11, 28, 5, 19, 9, 27, 7]
 ga = ethorithm.make("ga_binary")
 problem = ethorithm.knapsack_problem(weights, values, 50)  # the van carries 50 kg
-ga.initialize(problem, seed=1, mutation_rate=1 / 12)  # about 1 / number of parcels
+ga.initialize(problem, seed=1)
 ga.step(200)
 
 exact = ethorithm.solve_knapsack(weights, values, 50)
