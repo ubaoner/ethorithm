@@ -11,7 +11,7 @@ BEFORE the version tag: PyPI shows this file as it is in the uploaded package. -
 There is no release on PyPI yet. Install it from GitHub:
 
 ```bash
-pip install "git+https://github.com/ubaoner/ethorithm.git@v0.10.0#subdirectory=python"
+pip install "git+https://github.com/ubaoner/ethorithm.git@v0.11.0#subdirectory=python"
 ```
 
 `pip` compiles the package, so it needs `git` and a C++17 compiler (GCC 13 or Clang 17, or newer).
