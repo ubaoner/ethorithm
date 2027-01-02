@@ -20,8 +20,8 @@ struct Golden {
   std::uint64_t tour_hash;
 };
 
-// Captured from ethorithm v0.3.0 (before the local_search param existed): tsp::random(n, 7), default params,
-// 300 iterations. FNV-1a over the best tour's stop indices.
+// Captured from ethorithm v0.3.0 (before the local_search param existed): tsp::random(n, 7), 300 iterations, default
+// params of that time, when every trail started at 1. FNV-1a over the best tour's stop indices.
 const Golden GOLDEN[] = {
     {15, 1, 34.36431727293963, 9713449788228040808ull},
     {15, 2, 34.36431727293963, 9713449788228040808ull},
@@ -65,6 +65,15 @@ const Golden GOLDEN[] = {
     {50, 10, 53.517963067806051, 15731165669170193796ull},
 };
 
+// The same runs with today's default params.
+const Golden DEFAULT_GOLDEN[] = {
+    {15, 1, 34.36431727293963, 16839710702719175858ull},
+    {15, 2, 34.36431727293963, 9553754056391391768ull},
+    {50, 1, 53.299031025744213, 18086379264684254028ull},
+    {50, 2, 53.409082657556347, 2133836123696140034ull},
+    {50, 3, 53.381433276917946, 6779626356759859652ull},
+};
+
 // The tour itself is pinned on Linux only. Other platforms' maths libraries may round a last digit
 // differently, which can lead to another tour of the same length.
 #if defined(__linux__)
@@ -83,21 +92,27 @@ std::uint64_t tour_hash(const std::vector<double>& tour) {
 }
 }  // namespace
 
+void expect_golden(const Golden& g, const Params& params) {
+  Aco aco;
+  aco.initialize(tsp::random(g.n, 7), params, g.seed);
+  for (int r = 0; r < 300; ++r) aco.step();
+  EXPECT_EQ(aco.best().fitness, g.best) << "n=" << g.n << " seed=" << g.seed;
+  const std::uint64_t hash = tour_hash(aco.best().position);
+  EXPECT_TRUE(!PINS_TOUR || hash == g.tour_hash)
+      << "n=" << g.n << " seed=" << g.seed << " hash=" << hash << " expected=" << g.tour_hash;
+}
+
 TEST(AcoLocalSearch, LocalSearchOffIsBitIdentical) {
+  const Params old = Params().set("initial_pheromone", 1);
   for (const Golden& g : GOLDEN) {
+    expect_golden(g, old);
     // Seed 1 also runs with local_search set to 0 explicitly.
-    for (int explicit_off = 0; explicit_off < (g.seed == 1 ? 2 : 1); ++explicit_off) {
-      Aco aco;
-      Params params;
-      if (explicit_off) params.set("local_search", 0);
-      aco.initialize(tsp::random(g.n, 7), params, g.seed);
-      for (int r = 0; r < 300; ++r) aco.step();
-      EXPECT_EQ(aco.best().fitness, g.best) << "n=" << g.n << " seed=" << g.seed;
-      const std::uint64_t hash = tour_hash(aco.best().position);
-      EXPECT_TRUE(!PINS_TOUR || hash == g.tour_hash)
-          << "n=" << g.n << " seed=" << g.seed << " hash=" << hash << " expected=" << g.tour_hash;
-    }
+    if (g.seed == 1) expect_golden(g, Params(old).set("local_search", 0));
   }
+}
+
+TEST(AcoLocalSearch, DefaultResultsArePinned) {
+  for (const Golden& g : DEFAULT_GOLDEN) expect_golden(g, {});
 }
 
 TEST(AcoLocalSearch, LocalSearchOnNeverWorseRoundBest) {

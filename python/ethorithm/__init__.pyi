@@ -214,14 +214,15 @@ class Optimizer:
 
         Some parameters have a value that means "automatic", which is also their default; schema() describes it. For
         mutation_rate it is -1: 1 / number of choices for "ga_binary", and 3 / number of bits for "ga", which has
-        dimensions * bits_per_dimension of them. Any number from 0 to 1 is a fixed rate.
+        dimensions * bits_per_dimension of them. Any number from 0 to 1 is a fixed rate. For
+        initial_pheromone of "aco" it is 0: ant_count / length of a nearest-neighbour tour, in any unit.
 
         seed: 0 to 2**64 - 1. Integer parameters also take whole floats such as 3.0; 3.5 is a ValueError.
 
         A bad seed or problem type, or a parameter that is unknown or out of range, leaves an earlier run as it was.
         After any other error, initialize() must succeed before the optimizer can be used again. Examples are an
-        elitism that is not below population_size, a mutation_rate between -1 and 0, a map without symmetric costs where
-        they are needed, and an error raised by the objective or score.
+        elitism that is not below population_size, a mutation_rate between -1 and 0, an initial_pheromone between 0
+        and 0.001, a map without symmetric costs where they are needed, and an error raised by the objective or score.
         """
     def step(self, n: SupportsIndex = 1) -> None:
         """Run n iterations.

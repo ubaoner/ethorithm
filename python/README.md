@@ -41,7 +41,7 @@ print(f"ants: {ants.best_fitness:.2f}  optimum: {exact.length:.2f}  proven: {exa
 It prints:
 
 ```text
-ants: 45.06  optimum: 44.75  proven: True
+ants: 45.02  optimum: 44.75  proven: True
 ```
 
 `best_position` is the tour, as stop indices. For your own map, use `GraphProblem(points)` with an array of shape `(n, 2)`. Add `costs`, of shape `(n, n)`, if the way from `i` to `j` is not a straight line. `load_tsplib(path)` reads a TSPLIB file.
