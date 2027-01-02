@@ -312,6 +312,27 @@ TEST(Ga, MutationRateSetsShareOfFlippedBits) {
   }
 }
 
+TEST(Ga, DefaultMutationRateIsThreeOverBits) {
+  for (std::size_t bits : {std::size_t{4}, std::size_t{16}}) {
+    const auto hash = [bits](const Params& rate) {
+      Ga ga;
+      ga.initialize(benchmarks::rastrigin(3), Params(rate).set("bits_per_dimension", static_cast<double>(bits)), 7);
+      for (int i = 0; i < 50; ++i) ga.step();
+      return ethorithm_test::breeding_hash(ga.population());
+    };
+    EXPECT_EQ(hash({}), hash(Params().set("mutation_rate", 3.0 / static_cast<double>(3 * bits)))) << bits;
+    EXPECT_EQ(hash({}), hash(Params().set("mutation_rate", -1))) << bits;
+    EXPECT_NE(hash({}), hash(Params().set("mutation_rate", 0.01))) << bits;
+  }
+}
+
+TEST(Ga, RefusesOtherNegativeMutationRates) {
+  Ga ga;
+  for (double rate : {-0.5, -1e-300}) {
+    EXPECT_THROW(ga.initialize(benchmarks::sphere(), Params().set("mutation_rate", rate), 1), std::invalid_argument);
+  }
+}
+
 TEST(Ga, EqualFitnessKeepsLowestRows) {
   const ContinuousProblem flat("flat", {-1.0}, {1.0}, [](const std::vector<double>&) { return 1.0; });
   Ga ga;
@@ -378,24 +399,30 @@ TEST(Ga, UseBeforeInitializeThrows) {
 // addition in decode().
 #if defined(__linux__) && defined(__x86_64__)
 TEST(Ga, ResultsAreBitIdentical) {
-  struct Golden { bool custom; Seed seed; double best; std::uint64_t hash; };
+  enum Kind { OLD_DEFAULTS, CUSTOM, DEFAULTS };
+  struct Golden { Kind kind; Seed seed; double best; std::uint64_t hash; };
+  // The first rows are the results of v0.10.0 with its default parameters.
   const Golden golden[] = {
-      {false, 1, 1.2207403787600855e-08, 14267065050689802999ull},
-      {false, 2, 1.2207403787600855e-08, 11641130054171577350ull},
-      {true, 1, 0.00080628681276432429, 17962155826654222559ull},
-      {true, 2, 0.00080628681276432429, 2475199002700627786ull},
+      {OLD_DEFAULTS, 1, 1.2207403787600855e-08, 14267065050689802999ull},
+      {OLD_DEFAULTS, 2, 1.2207403787600855e-08, 11641130054171577350ull},
+      {CUSTOM, 1, 0.00080628681276432429, 17962155826654222559ull},
+      {CUSTOM, 2, 0.00080628681276432429, 2475199002700627786ull},
+      {DEFAULTS, 1, 2.2583697006978315e-06, 17838418601562961624ull},
+      {DEFAULTS, 2, 6.4699240074090244e-07, 5843072744495302379ull},
   };
   for (const Golden& g : golden) {
+    SCOPED_TRACE(testing::Message() << "kind " << g.kind << " seed " << g.seed);
     Params params;
-    if (g.custom) {
+    if (g.kind == OLD_DEFAULTS) params.set("mutation_rate", 0.01);
+    if (g.kind == CUSTOM) {
       params.set("population_size", 30).set("bits_per_dimension", 8).set("crossover_rate", 0.7)
           .set("mutation_rate", 0.05).set("tournament_size", 2).set("elitism", 3);
     }
     Ga ga;
     ga.initialize(benchmarks::sphere(), params, g.seed);
     for (int i = 0; i < 100; ++i) ga.step();
-    EXPECT_EQ(ga.best().fitness, g.best) << "custom=" << g.custom << " seed=" << g.seed;
-    EXPECT_EQ(ethorithm_test::breeding_hash(ga.population()), g.hash) << "custom=" << g.custom << " seed=" << g.seed;
+    EXPECT_EQ(ga.best().fitness, g.best);
+    EXPECT_EQ(ethorithm_test::breeding_hash(ga.population()), g.hash);
   }
 }
 #endif

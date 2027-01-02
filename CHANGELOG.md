@@ -27,6 +27,7 @@
 - Add the example `examples/find_the_phone.cpp`.
 - **Results change:** `abc` gives up a food source after 200 failed moves in a row, not 40: the default of `limit` is now 200. With 40, scouts often threw away sources that were still getting better. Runs with default parameters change as soon as a source fails 40 times in a row. For the old results, set `limit` to 40.
 - **Results change:** `ga_binary` chooses its mutation rate by itself: the default of `mutation_rate` is now -1, which means automatic, 1 / number of choices. The old default, 0.05, suited 20 choices and was far too high for 200. Values from 0 to 1 still set a fixed rate, and 0 still turns mutation off. For the old results, set `mutation_rate` to 0.05. `schema()` gives the range as -1 to 1, but numbers between -1 and 0 are refused.
+- **Results change:** `ga` does the same with 3 / number of bits, where an individual has dimensions * `bits_per_dimension` bits. The old default, 0.01, was too low for few dimensions. For the old rate, set `mutation_rate` to 0.01.
 
 ## 0.10.0
 

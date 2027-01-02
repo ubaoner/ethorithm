@@ -213,7 +213,8 @@ class Optimizer:
         """Start a new run. schema() lists the parameters.
 
         Some parameters have a value that means "automatic", which is also their default; schema() describes it. For
-        mutation_rate of "ga_binary" it is -1: 1 / number of choices. Any number from 0 to 1 is a fixed rate.
+        mutation_rate it is -1: 1 / number of choices for "ga_binary", and 3 / number of bits for "ga", which has
+        dimensions * bits_per_dimension of them. Any number from 0 to 1 is a fixed rate.
 
         seed: 0 to 2**64 - 1. Integer parameters also take whole floats such as 3.0; 3.5 is a ValueError.
 

@@ -15,6 +15,9 @@ namespace ethorithm {
 // bounds. Each step the `elitism` best survive as they are, and every other agent is replaced by one child of two
 // tournament winners: single-point crossover, then bit flips. A NaN objective value counts as +infinity.
 //
+// By default every bit of a child flips with a chance of 3 / (dimensions * bits_per_dimension), so three flips per child
+// on average. The parameter mutation_rate sets a fixed chance instead; its default, -1, stands for the automatic one.
+//
 // An elite keeps its row, so agent i before and after the step is the same individual; children take the other
 // rows. Of equally good agents, the one in the lower row survives.
 //
