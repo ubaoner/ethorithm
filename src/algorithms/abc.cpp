@@ -24,7 +24,7 @@ ParamSchema Abc::schema() const {
   return {
       {"food_sources", ParamType::Integer, 2, 500, 20,
        "Number of food sources. Each has one employed bee, and there are as many onlookers."},
-      {"limit", ParamType::Integer, 1, 1000, 40,
+      {"limit", ParamType::Integer, 1, 1000, 200,
        "Failed moves in a row a food source survives; with more, a scout replaces it."},
   };
 }
