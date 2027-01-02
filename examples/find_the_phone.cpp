@@ -6,8 +6,8 @@
 #include <iostream>
 
 int main() {
-  constexpr double PHONE_X = 3.1, PHONE_Y = 2.7;  // km
-  constexpr double CLOSE_ENOUGH = 25.0;           // m
+  static constexpr double PHONE_X = 3.1, PHONE_Y = 2.7;  // km
+  static constexpr double CLOSE_ENOUGH = 25.0;          // m
   const auto metres_away = [](double x, double y) { return 1000 * std::hypot(x - PHONE_X, y - PHONE_Y); };
 
   const auto terrain = ethorithm::make_terrain(1);  // 4 x 4 km with 3 ridges
